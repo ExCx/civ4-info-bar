@@ -1,6 +1,6 @@
 'use strict';
 
-/** End-to-end Phase 1 check: server + watcher + WebSocket + mock snapshot. */
+/** End-to-end Phase 2 check: server + watcher + WebSocket + assets + goals API. */
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
@@ -118,14 +118,154 @@ async function main() {
     const cssRes = await fetch(base + '/overlay/styles.css');
     const css = await cssRes.text();
     assert(cssRes.status === 200, '/overlay/styles.css returned ' + cssRes.status);
-    assert(css.includes('width: 2400px'), 'overlay canvas is not 2400px wide');
-    assert(css.includes('height: 320px'), 'overlay canvas is not 320px tall');
-    console.log('  OK: /overlay serves the 2400x320 canvas');
+    assert(css.includes('width: 1720px'), 'overlay canvas is not 1720px wide');
+    assert(css.includes('height: 210px'), 'overlay canvas is not 210px tall');
+    console.log('  OK: /overlay serves the 1720x210 canvas');
 
     const health = await (await fetch(base + '/health')).json();
     assert(health.watcher.status === 'watching', 'watcher status is ' + health.watcher.status);
     assert(health.watcher.lastTurn === 144, 'health lastTurn is ' + health.watcher.lastTurn);
     console.log('  OK: /health reports watcher and last turn');
+
+    /* ------------------------------------------------------------------ */
+    /* Phase 2: left-anchor payload + asset resolution                     */
+    /* ------------------------------------------------------------------ */
+
+    assert(first.snapshot.civics.categories.length === 8, 'expected 8 AND2 civic categories');
+    assert(first.snapshot.religion.stateReligionKey === 'religion_judaism', 'state religion missing');
+    assert(first.snapshot.economy.goldenAge.isActive === true, 'golden age flag missing');
+    console.log('  OK: payload carries civics, religion and golden age');
+
+    const assetStatus = await (await fetch(base + '/api/assets')).json();
+    assert(assetStatus.ok === true, '/api/assets returned ok=false');
+
+    if (assetStatus.available) {
+      assert(assetStatus.assets >= 1000, 'manifest only has ' + assetStatus.assets + ' assets');
+
+      // Every asset the overlay needs for this snapshot must resolve to a URL.
+      for (const key of [
+        'leader_ataturk',
+        'civic_hereditary_rule',
+        'civic_standing_army',
+        'religion_judaism',
+      ]) {
+        const url = first.assets[key];
+        assert(typeof url === 'string' && url.startsWith('/assets/'), 'no asset URL for ' + key);
+        const image = await fetch(base + url);
+        assert(image.status === 200, key + ' -> ' + url + ' returned ' + image.status);
+        assert(
+          (image.headers.get('content-type') || '').includes('image/webp'),
+          key + ' is not served as image/webp'
+        );
+      }
+
+      for (const category of ['leader', 'unit', 'tech', 'building', 'civic', 'religion']) {
+        const url = first.assetFallbacks[category];
+        assert(typeof url === 'string' && url.startsWith('/assets/fallbacks/'), 'missing fallback URL for ' + category);
+        assert((await fetch(base + url)).status === 200, 'fallback ' + category + ' is not served');
+      }
+      console.log('  OK: manifest resolves leader, civics, religion and fallback URLs');
+    } else {
+      console.log('  SKIP: no asset manifest yet (run node tools/build-assets.js)');
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Phase 2: control panel + goals round-trip                            */
+    /* ------------------------------------------------------------------ */
+
+    const controlRes = await fetch(base + '/control');
+    const controlHtml = await controlRes.text();
+    assert(controlRes.status === 200, '/control returned ' + controlRes.status);
+    assert(controlHtml.includes('id="primary-plan"'), '/control is missing the primary plan editor');
+    for (const match of controlHtml.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      const ref = match[1];
+      const asset = await fetch(new URL(ref, base + '/control').toString());
+      assert(asset.status === 200, 'control asset ' + ref + ' returned ' + asset.status);
+    }
+    const controlJs = await fetch(base + '/control/app.js');
+    assert(controlJs.status === 200, '/control/app.js returned ' + controlJs.status);
+    assert(
+      (await controlJs.text()).includes("/api/goals"),
+      '/control/app.js does not talk to /api/goals'
+    );
+    console.log('  OK: /control serves the dashboard and its assets');
+
+    const goalsBefore = await (await fetch(base + '/api/goals')).json();
+    assert(goalsBefore.ok === true, 'GET /api/goals returned ok=false');
+    assert(goalsBefore.goals && typeof goalsBefore.goals.primaryPlan === 'string', 'goals not loaded');
+    assert(goalsBefore.file.endsWith('goals.json'), 'goals file path is ' + goalsBefore.file);
+    console.log('  OK: GET /api/goals returns the saved goals document');
+
+    const badRequests = [
+      [{ uiOverrides: { pinnedSlide: 99 } }, 'pinnedSlide out of range'],
+      [{ manualChyron: 'not-an-array' }, 'manualChyron not an array'],
+      [{ uiOverrides: { pinnedSlide: '2abc' } }, 'pinnedSlide not an integer'],
+    ];
+    for (const [body, label] of badRequests) {
+      const res = await fetch(base + '/api/goals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert(res.status === 400, label + ' should be rejected with 400, got ' + res.status);
+      const parsed = await res.json();
+      assert(parsed.ok === false && typeof parsed.error === 'string', label + ' has no error message');
+    }
+    const notJson = await fetch(base + '/api/goals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{ not json',
+    });
+    assert(notJson.status === 400, 'invalid JSON should be rejected with 400, got ' + notJson.status);
+    const arrayBody = await fetch(base + '/api/goals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '[]',
+    });
+    assert(arrayBody.status === 400, 'array body should be rejected with 400');
+    console.log('  OK: POST /api/goals rejects invalid documents with 400');
+
+    const longPlan = 'A'.repeat(700);
+    const postRes = await fetch(base + '/api/goals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        primaryPlan: longPlan,
+        shortTermCheck: '  Whip the library, then settle the marble coast.  ',
+        uiOverrides: { pinnedSlide: 3, pauseRotation: true },
+        manualChyron: ['First manual headline', '   ', 'Second manual headline'],
+      }),
+    });
+    assert(postRes.status === 200, 'POST /api/goals returned ' + postRes.status);
+    const posted = await postRes.json();
+    assert(posted.ok === true, 'POST /api/goals returned ok=false');
+    assert(posted.goals.primaryPlan.length === 600, 'primaryPlan was not clamped to 600 chars');
+    assert(
+      posted.goals.shortTermCheck === 'Whip the library, then settle the marble coast.',
+      'shortTermCheck was not trimmed'
+    );
+    assert(posted.goals.uiOverrides.pinnedSlide === 3, 'pinnedSlide was not stored');
+    assert(posted.goals.uiOverrides.pauseRotation === true, 'pauseRotation was not stored');
+    assert(posted.goals.manualChyron.length === 2, 'blank chyron entries were not dropped');
+
+    const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, 'goals.json'), 'utf8'));
+    assert(onDisk.uiOverrides.pinnedSlide === 3, 'goals.json on disk does not have the pin');
+    assert(onDisk.manualChyron.length === 2, 'goals.json on disk is missing chyron items');
+    assert(!fs.existsSync(path.join(dataDir, 'goals.json.tmp')), 'temporary goals file was left behind');
+
+    const refetched = await (await fetch(base + '/api/goals')).json();
+    assert(refetched.goals.primaryPlan === posted.goals.primaryPlan, 'GET does not reflect the POST');
+
+    await waitFor('broadcast after goals save', () =>
+      messages.some(
+        (message) =>
+          message.type === 'snapshot' &&
+          message.goals &&
+          message.goals.uiOverrides &&
+          message.goals.uiOverrides.pinnedSlide === 3
+      )
+    );
+    console.log('  OK: POST /api/goals persists atomically and broadcasts to the overlay');
   } catch (error) {
     console.error(logs);
     throw error;
@@ -142,10 +282,10 @@ async function main() {
 
 main()
   .then(() => {
-    console.log('Phase 1 smoke test PASSED');
+    console.log('Phase 2 smoke test PASSED');
     process.exit(0);
   })
   .catch((error) => {
-    console.error('Phase 1 smoke test FAILED: ' + error.message);
+    console.error('Phase 2 smoke test FAILED: ' + error.message);
     process.exit(1);
   });

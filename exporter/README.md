@@ -1,7 +1,8 @@
-# Exporter (Phase 1)
+# Exporter (Phase 2)
 
 `Civ4InfoBarExporter.py` is a standalone Python 2.4 BUG Mod module. It writes
-only `meta` and `identity` to `<LIVE_DATA_WIN_PATH>\gamestate.json`.
+`meta`, `identity`, `civics`, `religion` and `economy.goldenAge` to
+`<LIVE_DATA_WIN_PATH>\gamestate.json`.
 
 ## Behaviour
 
@@ -17,6 +18,23 @@ only `meta` and `identity` to `<LIVE_DATA_WIN_PATH>\gamestate.json`.
   and the `.tmp` file is left for diagnosis.
 - JSON is produced by a tiny self-contained serializer (no `json` module),
   with accented names encoded to UTF-8 and control characters escaped.
+
+## Phase 2 collectors
+
+| Section | Source | Notes |
+| --- | --- | --- |
+| `civics.categories[]` | `gc.getNumCivicOptionInfos()` + `player.getCivics(i)` | Dynamic, so AND2's 8 categories work without hardcoding |
+| `civics.inAnarchy` / `anarchyTurns` | `player.isAnarchy()` / `getAnarchyTurns()` | Drives the red pulse |
+| `religion.stateReligionKey/Name` | `player.getStateReligion()` → `gc.getReligionInfo()` | Empty string when none |
+| `religion.ownsHolyCity` | `player.hasHolyCity(idx)` | |
+| `religion.ownsShrine` | `CvBuildingInfo.getHolyCity()` + `player.countNumBuildings()` | Shrines carry no `VoteSourceType` in AND2, so no name matching |
+| `religion.isApResident` | `game.getSecretaryGeneral(DIPLOVOTE_POPE) == player.getTeam()` | Returns `TeamTypes`, not a player |
+| `economy.goldenAge.isActive` | `player.isGoldenAge()` | Drives the gold glow |
+| `economy.goldenAge.turnsRemaining` | `player.getGoldenAgeTurns()` | |
+| `economy.goldenAge.gpRequiredForNext` | `player.greatPeopleThreshold(False)` | |
+
+Every call above was checked against the C++ headers shipped with AND2
+(`CvGameCoreDLL/CyPlayer.h`, `CyGame.h`, `CvInfos.h`) rather than guessed.
 
 ## Deploy (run from WSL)
 
@@ -37,3 +55,8 @@ After deploying, restart Civ IV (or load a save). Verify locally with:
 ```bash
 python3 exporter/verify.py   # Python 2.4 syntax audit + mock-GC runtime tests
 ```
+
+`verify.py` statically rejects syntax Python 2.4 cannot parse and then exercises
+the serializer, the atomic writer and every collector against a fake GC — both
+the normal case (8 civics, Judaism with all badges, active Golden Age) and the
+degraded case (anarchy, no state religion, no Golden Age).

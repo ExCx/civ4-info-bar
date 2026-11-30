@@ -2,17 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Civ IV Info Bar - OBS Overlay (Phase 1)</title>
+  <title>Civ IV Info Bar - OBS Overlay</title>
   <link rel="stylesheet" href="/overlay/styles.css">
 </head>
 <body>
   <div class="bar" id="bar">
-    <!-- Zone 1: persistent left anchor (640 x 284) -->
+    <!-- Zone 1: persistent left anchor (540 x 210) -->
     <div class="left-anchor">
+      <span class="era-name" id="era-name">&mdash;</span>
       <section class="panel identity-strip">
-        <div class="portrait" id="portrait">
+        <div class="portrait" id="portrait" title="Leader portrait">
+          <img class="portrait-img" id="leader-portrait" alt="" width="60" height="60">
           <span class="portrait-initial" id="portrait-initial">?</span>
-          <span class="era-badge" id="era-badge">&mdash;</span>
         </div>
         <div class="identity-main">
           <div class="leader-line">
@@ -21,26 +22,25 @@
           </div>
           <div class="traits" id="traits"></div>
           <div class="settings" id="settings">Difficulty &middot; Speed &middot; Map</div>
-          <div class="turn-year">
-            <span id="turn-label">Turn &mdash;</span>
-            <span id="year-label">Year &mdash;</span>
-            <span class="status-pill" id="status-pill"><span class="status-dot" id="status-dot"></span><span id="status-text">initializing</span></span>
-          </div>
         </div>
       </section>
 
-      <section class="panel civics-religion">
-        <div class="panel-title">Civics &amp; Religion</div>
-        <p class="phase-note">Phase 2 &mdash; 2x4 civic grid, holy city / shrine / AP badges</p>
+      <section class="panel civics-religion" id="civics-panel">
+        <div class="civics-grid" id="civics-grid"></div>
+        <div class="religion-block" id="religion-block">
+          <img class="religion-icon" id="religion-icon" alt="" width="34" height="34">
+          <div class="religion-badges" id="religion-badges"></div>
+          <div class="religion-name" id="religion-name">No state religion</div>
+        </div>
       </section>
 
-      <section class="panel strategic-goal">
-        <div class="panel-title">Strategic Goal</div>
-        <p class="phase-note">Phase 2 &mdash; primary plan and short-term check from /control</p>
+      <section class="panel strategic-goal" id="goal-panel">
+        <div class="goal-label">Strategic Goal</div>
+        <div class="goal-primary" id="goal-primary"></div>
       </section>
     </div>
 
-    <!-- Zone 2: rotating right stage (1760 x 284) -->
+    <!-- Zone 2: rotating right stage (1180 x 184) -->
     <div class="right-stage">
       <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       <div class="stage-head">
@@ -54,15 +54,15 @@
         <section class="slide active" id="slide-economy">
           <div class="slide-title">Economy, Yields &amp; Tech</div>
           <p class="phase-note">Phase 3 &mdash; six rotating slides with GPU-only crossfades</p>
+          <p class="phase-note">Left anchor is live: portrait, 8 civics, state religion and strategic goal.</p>
         </section>
       </div>
-    </div>
-
-    <!-- Zone 3: continuous bottom chyron (2400 x 36) -->
-    <div class="chyron">
-      <div class="chyron-track" id="chyron-track">
-        <span class="chyron-item" id="chyron-main">CIV IV INFO BAR &middot; PHASE 1 PIPELINE ONLINE</span>
-        <span class="chyron-item">Awaiting game state from Civ IV&hellip;</span>
+      <!-- Zone 3: bottom chyron (1180 x 26), limited to the right stage -->
+      <div class="chyron">
+        <div class="chyron-track" id="chyron-track">
+          <span class="chyron-item" id="chyron-main">CIV IV INFO BAR &middot; LEFT ANCHOR ONLINE</span>
+          <span class="chyron-item">Awaiting game state from Civ IV&hellip;</span>
+        </div>
       </div>
     </div>
   </div>

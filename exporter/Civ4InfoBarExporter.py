@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Civ4InfoBarExporter.py - Phase 1 BUG Mod plugin for the Civ IV info bar.
+Civ4InfoBarExporter.py - BUG Mod plugin for the Civ IV info bar.
 
 STRICT PYTHON 2.4 (Civ IV embedded interpreter).  This file deliberately avoids:
   - json / collections / other newer stdlib modules
@@ -17,8 +17,9 @@ It also obeys the project rules:
   - it is a standalone BUG module; the deploy script registers it, no AND2
     game files are modified by this plugin itself
 
-Phase 1 emits only `meta` and `identity`.  Later phases add the remaining
-sections of the JSON data contract.
+Phase 2 emits `meta`, `identity`, `civics`, `religion` and
+`economy.goldenAge`.  Later phases add the remaining sections of the JSON data
+contract (tech, diplomacy, cities, military, history, events).
 """
 
 import os
@@ -547,12 +548,214 @@ def _collect_identity():
 
 
 # ---------------------------------------------------------------------------
+# Shared active-player helpers
+# ---------------------------------------------------------------------------
+def _active_player(gc, game):
+    try:
+        index = game.getActivePlayer()
+    except:
+        return None
+    if index is None:
+        return None
+    try:
+        if int(index) < 0:
+            return None
+    except:
+        return None
+    return gc.getPlayer(int(index))
+
+
+# ---------------------------------------------------------------------------
+# Civics collector (AND2 has 8 civic categories, base BTS has 5)
+# ---------------------------------------------------------------------------
+def _collect_civics():
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {}
+
+    categories = []
+    try:
+        count = int(gc.getNumCivicOptionInfos())
+    except:
+        count = 0
+    for index in range(count):
+        category_name = u""
+        category_key = u""
+        civic_key = u""
+        civic_name = u"None"
+        try:
+            option = gc.getCivicOptionInfo(index)
+            category_name = _description(option)
+            category_key = _slug(_type_of(option))
+        except:
+            pass
+        try:
+            civic_index = int(player.getCivics(index))
+            if civic_index >= 0:
+                civic = gc.getCivicInfo(civic_index)
+                civic_key = _slug(_type_of(civic))
+                civic_name = _description(civic)
+        except:
+            pass
+        categories.append({
+            "categoryKey": category_key,
+            "categoryName": category_name,
+            "civicKey": civic_key,
+            "civicName": civic_name,
+        })
+
+    in_anarchy = False
+    anarchy_turns = 0
+    try:
+        in_anarchy = bool(player.isAnarchy())
+    except:
+        in_anarchy = False
+    try:
+        anarchy_turns = int(player.getAnarchyTurns())
+    except:
+        anarchy_turns = 0
+
+    return {
+        "inAnarchy": in_anarchy,
+        "anarchyTurns": anarchy_turns,
+        "categories": categories,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Religion collector
+# ---------------------------------------------------------------------------
+def _collect_ap_resident(gc, game, player):
+    # Apostolic Palace resident = secretary general of DIPLOVOTE_POPE. The
+    # return value is a TeamTypes index (-1 when the seat is vacant).
+    try:
+        vote_source = int(gc.getInfoTypeForString("DIPLOVOTE_POPE"))
+        if vote_source < 0:
+            return False
+        secretary = int(game.getSecretaryGeneral(vote_source))
+        if secretary < 0:
+            return False
+        return secretary == int(player.getTeam())
+    except:
+        return False
+
+
+def _collect_owns_shrine(gc, player, religion_index):
+    # CvBuildingInfo.getHolyCity() returns the religion whose shrine a
+    # building is, so no building-type name matching is needed.
+    try:
+        count = int(gc.getNumBuildingInfos())
+    except:
+        count = 0
+    for building_index in range(count):
+        try:
+            if int(gc.getBuildingInfo(building_index).getHolyCity()) != religion_index:
+                continue
+            if int(player.countNumBuildings(building_index)) > 0:
+                return True
+        except:
+            continue
+    return False
+
+
+def _collect_religion():
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {}
+
+    is_ap_resident = _safe_collect(
+        "religion.isApResident",
+        lambda: _collect_ap_resident(gc, game, player),
+        False,
+    )
+
+    religion_index = -1
+    try:
+        religion_index = int(player.getStateReligion())
+    except:
+        religion_index = -1
+
+    if religion_index < 0:
+        return {
+            "stateReligionKey": u"",
+            "stateReligionName": u"",
+            "ownsHolyCity": False,
+            "ownsShrine": False,
+            "isApResident": is_ap_resident,
+        }
+
+    info = _safe_collect("religion.info", lambda: gc.getReligionInfo(religion_index), None)
+    return {
+        "stateReligionKey": _safe_collect(
+            "religion.stateReligionKey", lambda: _slug(_type_of(info)), u""
+        ),
+        "stateReligionName": _safe_collect(
+            "religion.stateReligionName", lambda: _description(info), u""
+        ),
+        "ownsHolyCity": _safe_collect(
+            "religion.ownsHolyCity", lambda: bool(player.hasHolyCity(religion_index)), False
+        ),
+        "ownsShrine": _safe_collect(
+            "religion.ownsShrine", lambda: _collect_owns_shrine(gc, player, religion_index), False
+        ),
+        "isApResident": is_ap_resident,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Golden Age (Phase 2 needs it for the Left Anchor glow; Phase 3 expands
+# the economy section around it)
+# ---------------------------------------------------------------------------
+def _collect_golden_age():
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {}
+
+    is_active = False
+    turns_remaining = 0
+    gp_required = 0
+    try:
+        is_active = bool(player.isGoldenAge())
+    except:
+        is_active = False
+    try:
+        turns_remaining = int(player.getGoldenAgeTurns())
+    except:
+        turns_remaining = 0
+    try:
+        gp_required = int(player.greatPeopleThreshold(False))
+    except:
+        gp_required = 0
+
+    return {
+        "isActive": is_active,
+        "turnsRemaining": turns_remaining,
+        "gpRequiredForNext": gp_required,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Snapshot assembly and disk output
 # ---------------------------------------------------------------------------
 def build_snapshot():
     meta = _safe_collect("meta", _collect_meta, {"schemaVersion": SCHEMA_VERSION})
     identity = _safe_collect("identity", _collect_identity, {})
-    return {"meta": meta, "identity": identity}
+    civics = _safe_collect("civics", _collect_civics, {})
+    religion = _safe_collect("religion", _collect_religion, {})
+    golden_age = _safe_collect("economy.goldenAge", _collect_golden_age, {})
+    return {
+        "meta": meta,
+        "identity": identity,
+        "civics": civics,
+        "religion": religion,
+        "economy": {"goldenAge": golden_age},
+    }
 
 
 def writeSnapshot():

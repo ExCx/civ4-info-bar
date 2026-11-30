@@ -1,8 +1,20 @@
-cat << 'EOF' > .gitignore
+# Local configuration (contains Windows install paths)
 .env
+
+# Node
 node_modules/
+
+# Logs and OS cruft
 *.log
 .DS_Store
+Thumbs.db
+
+# Python
 __pycache__/
 *.pyc
-EOF
+
+# Generated asset pipeline output (rebuild with: node tools/build-assets.js)
+frontend/assets/*.webp
+frontend/assets/**/*.webp
+frontend/assets/asset-manifest.json
+frontend/assets/*.tmp

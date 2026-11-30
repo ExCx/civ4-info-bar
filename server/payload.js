@@ -1,21 +1,11 @@
 'use strict';
 
-const fs = require('node:fs');
+const { readGoals } = require('./goals');
 
 const DEFAULT_HISTORY = Object.freeze({
   sparklines: {},
   warLedger: [],
 });
-
-function readGoals(file) {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    return parsed;
-  } catch (error) {
-    return null;
-  }
-}
 
 /** Merge disk state into the single payload the OBS overlay consumes. */
 function buildPayload(state) {
@@ -24,6 +14,8 @@ function buildPayload(state) {
     sentAt: new Date().toISOString(),
     snapshot: state.snapshot || null,
     goals: state.goals || null,
+    assets: state.assetUrls || {},
+    assetFallbacks: state.assetFallbacks || {},
     history: state.history || DEFAULT_HISTORY,
     chronicle: state.chronicle || [],
     status: {
@@ -41,6 +33,7 @@ function stablePayloadKey(state) {
   return JSON.stringify({
     snapshot: state.snapshot || null,
     goals: state.goals || null,
+    assets: state.assetUrls || {},
     history: state.history || DEFAULT_HISTORY,
     chronicle: state.chronicle || [],
   });

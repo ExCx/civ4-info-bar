@@ -1,31 +1,53 @@
 # Civ IV (A New Dawn) Twitch Info Bar
 
-Implementation status: **Phase 1 only** (see `AGENTS.md` for the full roadmap).
+Broadcast-quality 1720×210 browser overlay for Twitch streams of
+**Civilization IV: Rise of Mankind — A New Dawn (AND2)**, driven 100% by an
+in-game Python plugin plus a manual operator dashboard.
 
-- `exporter/` — Python 2.4 BUG Mod plugin (`meta` + `identity`), generated
-  config, `deploy.py`, and `verify.py`.
-- `server/` — polling watcher + zero-dependency WebSocket broadcaster, static
-  routes for `/overlay` and `/control`, `/health`, `/api/snapshot`.
-- `frontend/` — barebones 2400x320 overlay laid out to the final dimensions;
-  Civics/Goal and all six slides are Phase 2/3 placeholders.
-- `mocks/` — realistic Phase 1 snapshot (accented leader name) plus forward-
-  looking `events.json` / `goals.json`.
+Implementation status: **Phase 2 complete** — asset pipeline, Left Anchor and
+`/control` are done. See `AGENTS.md` for the full roadmap.
+
+| Folder | Contents |
+| --- | --- |
+| `exporter/` | Python 2.4 BUG Mod plugin (`meta`, `identity`, `civics`, `religion`, `economy.goldenAge`), `deploy.py`, `verify.py` |
+| `tools/` | `.fpk` / XML / `.dds` → `.webp` pipeline (sharp, custom DDS decoder), `verify.js` |
+| `server/` | Polling watcher, WebSocket broadcaster, asset index, `/api/goals` write API |
+| `frontend/` | `overlay/` (1720×210 OBS source) and `control/` (operator dashboard) |
+| `mocks/` | Turn 143 snapshot with 8 civics, Judaism badges, active Golden Age |
 
 ## Quick verification (no Civ IV needed)
 
 ```bash
-python3 exporter/verify.py
-python3 exporter/deploy.py --dry-run
-cd server && npm run smoke
+python3 exporter/verify.py          # Python 2.4 syntax audit + mock-GC collectors
+cd tools && node verify.js --live   # DDS/FPK/XML fixtures + generated manifest
+cd server && npm run smoke          # server + watcher + WebSocket + goals API
 ```
 
 To see it live against the mock:
 
 ```bash
 cd server && node index.js --data-dir ../mocks --host 127.0.0.1 --port 3400
-# open http://localhost:3400/overlay
+# overlay: http://localhost:3400/overlay
+# control: http://localhost:3400/control
 ```
 
-Deployment into the live AND2 mod is a separate, explicit step:
-`python3 exporter/deploy.py` (it only patches BUG's registry line and copies
-new files; see `exporter/README.md`).
+## One-time setup
+
+```bash
+cp .env.example .env                  # or edit .env: AND2_MOD_DIR, CIV4_INSTALL_ROOT, LIVE_DATA_DIR
+cd tools && npm install && node build-assets.js   # ~35s, 1175 icons -> frontend/assets
+```
+
+Generated art is gitignored; rebuild it whenever the mod's art changes.
+
+## Going live
+
+1. `python3 exporter/deploy.py` — copies the plugin, renders the Windows bridge
+   path and registers it with BUG (only BUG's `init.xml` is touched).
+2. Restart Civ IV (or load a save) so the plugin loads.
+3. Start the companion server: `cd server && node index.js`.
+4. Add `http://localhost:3400/overlay` as an OBS Browser Source (1720×210).
+5. Keep `http://localhost:3400/control` open to set strategic goals, pin slides
+   and push chyron headlines.
+
+Paths are never hardcoded: the exporter, pipeline and server all read `.env`.

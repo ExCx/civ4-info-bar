@@ -3,45 +3,117 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Civ IV Info Bar - Control (Phase 1 placeholder)</title>
-  <style>
-    body { margin: 0; padding: 32px; background: #10151F; color: #E6EBF2;
-           font-family: "Segoe UI", Arial, sans-serif; }
-    h1 { margin: 0 0 8px; font-size: 28px; color: #C8A253; }
-    p { color: #9AA7BC; font-size: 18px; }
-    .card { margin-top: 24px; padding: 20px; border: 1px solid #242E42; background: #151C29; }
-    code { display: block; white-space: pre-wrap; word-break: break-word; color: #4DA6FF; font-size: 16px; }
-  </style>
+  <title>Civ IV Info Bar - Control</title>
+  <link rel="stylesheet" href="/control/styles.css">
 </head>
 <body>
-  <h1>Civ IV Info Bar &middot; Control</h1>
-  <p>Phase 1 placeholder. The full dark-mode dashboard for strategic goals,
-     slide pinning and chyron injection arrives in Phase 2/4.</p>
-  <div class="card">
-    <h2>Server health</h2>
-    <code id="health">loading&hellip;</code>
-  </div>
-  <div class="card">
-    <h2>Latest payload (/api/snapshot)</h2>
-    <code id="payload">loading&hellip;</code>
-  </div>
-  <script>
-    function refresh() {
-      fetch('/health').then(function (r) { return r.json(); })
-        .then(function (data) {
-          document.getElementById('health').textContent = JSON.stringify(data, null, 2);
-        }).catch(function (error) {
-          document.getElementById('health').textContent = String(error);
-        });
-      fetch('/api/snapshot').then(function (r) { return r.json(); })
-        .then(function (data) {
-          document.getElementById('payload').textContent = JSON.stringify(data, null, 2);
-        }).catch(function (error) {
-          document.getElementById('payload').textContent = String(error);
-        });
-    }
-    refresh();
-    setInterval(refresh, 2000);
-  </script>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">CIV&nbsp;IV</span>
+      <div>
+        <h1>Info Bar Control</h1>
+        <p>A New Dawn &middot; Twitch overlay operator console</p>
+      </div>
+    </div>
+    <div class="status-pills" id="status-pills">
+      <span class="pill" id="pill-watcher"><span class="dot"></span><span id="pill-watcher-text">connecting</span></span>
+      <span class="pill" id="pill-turn">Turn &mdash;</span>
+      <span class="pill" id="pill-viewers">0 overlays</span>
+      <span class="pill" id="pill-assets">assets &mdash;</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="column">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Strategic Goal</h2>
+            <p class="hint">Rendered in the gold-accented box at the bottom of the persistent left anchor.</p>
+          </div>
+          <span class="tag">LIVE</span>
+        </div>
+
+        <label class="field-label" for="primary-plan">Primary plan</label>
+        <textarea id="primary-plan" rows="4" maxlength="600" placeholder="e.g. Oracle slingshot into Monarchy, then settle the marble coast."></textarea>
+        <div class="field-meta"><span id="primary-count">0 / 600</span></div>
+
+        <div class="actions">
+          <button type="button" class="primary" id="save">Save changes</button>
+          <button type="button" class="ghost" id="revert">Revert</button>
+          <span class="save-state" id="save-state" aria-live="polite">Loading&hellip;</span>
+        </div>
+        <p class="kbd-hint">Ctrl + Enter saves &middot; Esc reverts</p>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Manual Chyron</h2>
+            <p class="hint">Manual headlines take priority over the chronicle scroll and update the overlay instantly.</p>
+          </div>
+          <span class="tag" id="chyron-count">0 items</span>
+        </div>
+
+        <form class="chyron-form" id="chyron-form">
+          <input id="chyron-input" maxlength="280" placeholder="Add a headline for the bottom chyron&hellip;" autocomplete="off">
+          <button type="submit" class="primary">Add</button>
+        </form>
+        <ul class="chyron-list" id="chyron-list"></ul>
+        <p class="hint" id="chyron-empty">No manual headlines. The chyron falls back to game events (Phase 4).</p>
+      </article>
+    </section>
+
+    <aside class="column side">
+      <article class="card">
+        <h2>Overlay Control</h2>
+        <div class="field-label">Pinned slide</div>
+        <div class="segmented" id="pin-group" role="group" aria-label="Pinned slide">
+          <button type="button" data-slide="" class="active">Auto</button>
+          <button type="button" data-slide="1">1</button>
+          <button type="button" data-slide="2">2</button>
+          <button type="button" data-slide="3">3</button>
+          <button type="button" data-slide="4">4</button>
+          <button type="button" data-slide="5">5</button>
+          <button type="button" data-slide="6">6</button>
+        </div>
+        <p class="hint">Auto resumes the 18&ndash;20s rotation. Pinning activates with the Phase 3 slide engine.</p>
+
+        <label class="switch">
+          <input type="checkbox" id="pause-rotation">
+          <span class="track" aria-hidden="true"></span>
+          <span class="switch-label">Pause slide rotation</span>
+        </label>
+      </article>
+
+      <article class="card">
+        <h2>Live Game State</h2>
+        <dl class="facts">
+          <div><dt>Leader</dt><dd id="fact-leader">&mdash;</dd></div>
+          <div><dt>Turn / year</dt><dd id="fact-turn">&mdash;</dd></div>
+          <div><dt>Civics</dt><dd id="fact-civics">&mdash;</dd></div>
+          <div><dt>State religion</dt><dd id="fact-religion">&mdash;</dd></div>
+          <div><dt>Golden age</dt><dd id="fact-golden">&mdash;</dd></div>
+          <div><dt>Last write</dt><dd id="fact-write">&mdash;</dd></div>
+        </dl>
+      </article>
+
+      <article class="card">
+        <h2>Asset Library</h2>
+        <p class="asset-summary" id="asset-summary">Checking&hellip;</p>
+        <a class="link" href="/assets/asset-manifest.json" target="_blank" rel="noreferrer">Open asset manifest</a>
+      </article>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span id="footer-state">Waiting for the companion server&hellip;</span>
+    <span class="footer-links">
+      <a class="link" href="/overlay" target="_blank" rel="noreferrer">Open overlay</a>
+      <a class="link" href="/health" target="_blank" rel="noreferrer">Health JSON</a>
+    </span>
+  </footer>
+
+  <script src="/control/app.js"></script>
 </body>
 </html>

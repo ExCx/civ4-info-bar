@@ -75,6 +75,7 @@ function resolveConfig(argv = process.argv.slice(2)) {
     overlayDir: path.join(REPO_ROOT, 'frontend', 'overlay'),
     controlDir: path.join(REPO_ROOT, 'frontend', 'control'),
     assetsDir: path.join(REPO_ROOT, 'frontend', 'assets'),
+    assetManifestFile: path.join(REPO_ROOT, 'frontend', 'assets', 'asset-manifest.json'),
   };
 }
 

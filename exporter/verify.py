@@ -111,6 +111,14 @@ class FakeLeader:
         return index in self._traits
 
 
+class FakeBuildingInfo:
+    def __init__(self, holy_city=-1):
+        self.holy_city = holy_city
+
+    def getHolyCity(self):
+        return self.holy_city
+
+
 class FakePlayer:
     def getLeaderType(self):
         return 1
@@ -136,6 +144,36 @@ class FakePlayer:
     def getPlayerTextColorB(self):
         return 59
 
+    def getCivics(self, index):
+        return FakeGC.civic_indices[index]
+
+    def isAnarchy(self):
+        return FakeGC.anarchy
+
+    def getAnarchyTurns(self):
+        return 3 if FakeGC.anarchy else 0
+
+    def getStateReligion(self):
+        return FakeGC.religion
+
+    def hasHolyCity(self, index):
+        return FakeGC.holy_city and index == FakeGC.religion
+
+    def countNumBuildings(self, index):
+        return 1 if FakeGC.has_shrine and index == FakeGC.shrine_index else 0
+
+    def getTeam(self):
+        return 0
+
+    def isGoldenAge(self):
+        return FakeGC.golden_age
+
+    def getGoldenAgeTurns(self):
+        return 12 if FakeGC.golden_age else 0
+
+    def greatPeopleThreshold(self, military):
+        return 300
+
 
 class FakeGame:
     """Mirrors CyGame: no getYear/getGameSpeed/getDifficulty/getMapScriptName."""
@@ -158,11 +196,43 @@ class FakeGame:
     def getGameTurnYear(self):
         return -9950
 
+    def getSecretaryGeneral(self, index):
+        return 0 if index == FakeGC.ap_index else -1
+
     def isOption(self, index):
         return index == 0
 
 
 class FakeGC:
+    religion = 3
+    holy_city = True
+    has_shrine = True
+    shrine_index = 42
+    anarchy = False
+    golden_age = True
+    ap_index = 7
+    civic_indices = [0, 6, 12, 18, 24, 30, 36, 42]
+    civic_option_names = [
+        ("CIVICOPTION_GOVERNMENT", "Government"),
+        ("CIVICOPTION_LEGAL", "Legal"),
+        ("CIVICOPTION_LABOR", "Labor"),
+        ("CIVICOPTION_ECONOMY", "Economy"),
+        ("CIVICOPTION_RELIGION", "Religion"),
+        ("CIVICOPTION_EDUCATION", "Education"),
+        ("CIVICOPTION_HEALTHCARE", "Health Care"),
+        ("CIVICOPTION_MILITARY", "Military"),
+    ]
+    civic_names = [
+        ("CIVIC_DESPOTISM", "Despotism"),
+        ("CIVIC_BARBARISM", "Barbarism"),
+        ("CIVIC_TRIBALISM", "Tribalism"),
+        ("CIVIC_DECENTRALIZATION", "Decentralization"),
+        ("CIVIC_PAGANISM", "Paganism"),
+        ("CIVIC_IGNORANCE", "Ignorance"),
+        ("CIVIC_SHAMANISM", "Shamanism"),
+        ("CIVIC_ROUGE", "Tribal Warfare"),
+    ]
+
     def __init__(self):
         self.game = FakeGame()
         self.player = FakePlayer()
@@ -211,6 +281,33 @@ class FakeGC:
 
     def getGameSpeedInfo(self, index):
         return FakeInfo("GAMESPEED_EPIC", description="Epic")
+
+    def getNumCivicOptionInfos(self):
+        return len(self.civic_option_names)
+
+    def getCivicOptionInfo(self, index):
+        type_name, description = self.civic_option_names[index]
+        return FakeInfo(type_name, description=description)
+
+    def getCivicInfo(self, index):
+        type_name, description = self.civic_names[index // 6]
+        return FakeInfo(type_name, description=description)
+
+    def getReligionInfo(self, index):
+        if index == 3:
+            return FakeInfo("RELIGION_JUDAISM", description="Judaism")
+        return FakeInfo("RELIGION_NONE", description="")
+
+    def getNumBuildingInfos(self):
+        return 500
+
+    def getBuildingInfo(self, index):
+        if index == self.shrine_index:
+            return FakeBuildingInfo(holy_city=3)
+        return FakeBuildingInfo(holy_city=-1)
+
+    def getInfoTypeForString(self, name):
+        return self.ap_index if name == "DIPLOVOTE_POPE" else -1
 
 
 def load_plugin():
@@ -270,6 +367,52 @@ def test_runtime(module) -> None:
         assert identity["eraKey"] == "era_dawn_of_man", identity
         assert identity["civColorHex"] == "#6D7A3A", identity
         print("  OK: meta + identity collectors (accented names preserved)")
+
+        civics = snapshot["civics"]
+        assert civics["inAnarchy"] is False, civics
+        assert civics["anarchyTurns"] == 0, civics
+        assert len(civics["categories"]) == 8, civics
+        assert civics["categories"][0] == {
+            "categoryKey": "civicoption_government",
+            "categoryName": "Government",
+            "civicKey": "civic_despotism",
+            "civicName": "Despotism",
+        }, civics["categories"][0]
+        assert civics["categories"][7]["categoryName"] == "Military", civics["categories"][7]
+        assert civics["categories"][7]["civicKey"] == "civic_rouge", civics["categories"][7]
+        assert civics["categories"][7]["civicName"] == "Tribal Warfare", civics["categories"][7]
+
+        religion = snapshot["religion"]
+        assert religion["stateReligionKey"] == "religion_judaism", religion
+        assert religion["stateReligionName"] == "Judaism", religion
+        assert religion["ownsHolyCity"] is True, religion
+        assert religion["ownsShrine"] is True, religion
+        assert religion["isApResident"] is True, religion
+
+        golden_age = snapshot["economy"]["goldenAge"]
+        assert golden_age == {
+            "isActive": True,
+            "turnsRemaining": 12,
+            "gpRequiredForNext": 300,
+        }, golden_age
+        print("  OK: civics (8 categories), religion badges and golden age")
+
+        # Anarchy / no state religion / no golden age must degrade cleanly.
+        FakeGC.anarchy = True
+        FakeGC.religion = -1
+        FakeGC.golden_age = False
+        FakeGC.has_shrine = False
+        assert module.writeSnapshot()
+        fallback = json.loads((Path(tmp) / "gamestate.json").read_text(encoding="utf-8"))
+        assert fallback["civics"]["inAnarchy"] is True, fallback["civics"]
+        assert fallback["civics"]["anarchyTurns"] == 3, fallback["civics"]
+        assert fallback["religion"]["stateReligionKey"] == "", fallback["religion"]
+        assert fallback["religion"]["ownsHolyCity"] is False, fallback["religion"]
+        assert fallback["religion"]["ownsShrine"] is False, fallback["religion"]
+        assert fallback["religion"]["isApResident"] is True, fallback["religion"]
+        assert fallback["economy"]["goldenAge"]["isActive"] is False, fallback["economy"]
+        assert fallback["economy"]["goldenAge"]["turnsRemaining"] == 0, fallback["economy"]
+        print("  OK: anarchy / no-state-religion fallbacks degrade cleanly")
 
 
 def main() -> int:

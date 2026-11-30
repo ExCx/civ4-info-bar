@@ -1,0 +1,20 @@
+{
+  "name": "civ4-info-bar-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline .fpk / XML / .dds -> .webp asset pipeline for the Civ IV info bar",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node build-assets.js",
+    "build:dry": "node build-assets.js --dry-run",
+    "verify": "node verify.js",
+    "verify:live": "node verify.js --live"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^4.5.3",
+    "sharp": "^0.34.3"
+  }
+}

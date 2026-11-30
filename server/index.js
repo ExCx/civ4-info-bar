@@ -6,7 +6,9 @@ const path = require('node:path');
 const { resolveConfig, usage } = require('./config');
 const { PollingWatcher } = require('./watcher');
 const { createHub } = require('./websocket');
-const { buildPayload, stablePayloadKey, readGoals } = require('./payload');
+const { buildPayload, stablePayloadKey } = require('./payload');
+const { readGoals, normalizeGoals, writeGoals } = require('./goals');
+const { AssetIndex } = require('./assets');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -18,6 +20,8 @@ const MIME = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
 };
+
+const MAX_BODY_BYTES = 64 * 1024;
 
 function json(res, status, body) {
   const text = JSON.stringify(body);
@@ -49,6 +53,37 @@ function serveFile(res, root, relative) {
   fs.createReadStream(file).pipe(res);
 }
 
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        const error = new Error('Request body is too large');
+        error.status = 413;
+        reject(error);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8').trim();
+      if (!text) {
+        reject(Object.assign(new Error('Empty request body'), { status: 400 }));
+        return;
+      }
+      try {
+        resolve(JSON.parse(text));
+      } catch (error) {
+        reject(Object.assign(new Error('Request body is not valid JSON'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
 function main() {
   const config = resolveConfig();
   if (config.help) {
@@ -57,19 +92,40 @@ function main() {
   }
 
   const startAt = Date.now();
+  const assets = new AssetIndex(config.assetManifestFile);
   const state = {
     snapshot: null,
     goals: null,
+    assetUrls: {},
+    assetFallbacks: {},
     history: { sparklines: {}, warLedger: [] },
     chronicle: [],
     lastWriteAt: null,
     lastBroadcastAt: null,
+    goalsSavedAt: null,
     watcherState: 'idle',
     clients: 0,
     currentKey: null,
   };
 
-  const server = http.createServer((req, res) => {
+  function refreshAssets() {
+    const manifest = assets.load();
+    state.assetUrls = assets.enrich(state.snapshot);
+    state.assetFallbacks = {};
+    for (const name of Object.keys((manifest && manifest.fallbacks) || {})) {
+      const url = assets.fallbackUrl(name);
+      if (url) state.assetFallbacks[name] = url;
+    }
+  }
+
+  function broadcast(reason) {
+    state.lastBroadcastAt = new Date().toISOString();
+    state.currentKey = stablePayloadKey(state);
+    hub.broadcast(JSON.stringify(buildPayload(state)));
+    if (reason) console.log('[broadcast] %s (%d clients)', reason, hub.clients.size);
+  }
+
+  const server = http.createServer(async (req, res) => {
     let url;
     try {
       url = new URL(req.url, 'http://localhost');
@@ -79,64 +135,113 @@ function main() {
       return;
     }
 
-    if (url.pathname === '/') {
-      res.writeHead(302, { Location: '/overlay' });
-      res.end();
-      return;
+    try {
+      if (url.pathname === '/') {
+        res.writeHead(302, { Location: '/overlay' });
+        res.end();
+        return;
+      }
+      if (url.pathname === '/health') {
+        const assetStatus = assets.status();
+        json(res, 200, {
+          ok: true,
+          uptimeSec: Math.round((Date.now() - startAt) / 1000),
+          dataDir: config.dataDir,
+          watcher: watcher.state(),
+          clients: state.clients,
+          lastBroadcastAt: state.lastBroadcastAt,
+          goalsSavedAt: state.goalsSavedAt,
+          assets: {
+            available: assetStatus.available,
+            generatedAt: assetStatus.generatedAt || null,
+            assets: assetStatus.assets || 0,
+            missing: assetStatus.missing || 0,
+            error: assetStatus.error || null,
+          },
+        });
+        return;
+      }
+      if (url.pathname === '/api/snapshot') {
+        json(res, 200, buildPayload(state));
+        return;
+      }
+      if (url.pathname === '/api/assets') {
+        json(res, 200, { ok: true, ...assets.status() });
+        return;
+      }
+      if (url.pathname === '/api/goals' && req.method === 'GET') {
+        json(res, 200, {
+          ok: true,
+          goals: state.goals || readGoals(config.goalsFile) || null,
+          file: config.goalsFile,
+          savedAt: state.goalsSavedAt,
+        });
+        return;
+      }
+      if (url.pathname === '/api/goals' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const normalized = normalizeGoals(body);
+        if (normalized.error) {
+          json(res, 400, { ok: false, error: normalized.error });
+          return;
+        }
+        writeGoals(config.goalsFile, normalized.goals);
+        state.goals = normalized.goals;
+        state.goalsSavedAt = new Date().toISOString();
+        broadcast('goals saved');
+        json(res, 200, { ok: true, goals: normalized.goals, savedAt: state.goalsSavedAt });
+        return;
+      }
+      if (url.pathname === '/api/goals') {
+        json(res, 405, { ok: false, error: 'Use GET or POST' });
+        return;
+      }
+      if (url.pathname === '/overlay' || url.pathname === '/overlay/') {
+        serveFile(res, config.overlayDir, 'index.html');
+        return;
+      }
+      if (url.pathname.startsWith('/overlay/')) {
+        serveFile(res, config.overlayDir, url.pathname.slice('/overlay/'.length));
+        return;
+      }
+      // Aliases for pages cached before asset URLs were made absolute.
+      if (url.pathname === '/app.js' || url.pathname === '/styles.css') {
+        serveFile(res, config.overlayDir, url.pathname.slice(1));
+        return;
+      }
+      if (url.pathname === '/control' || url.pathname === '/control/') {
+        serveFile(res, config.controlDir, 'index.html');
+        return;
+      }
+      if (url.pathname.startsWith('/control/')) {
+        serveFile(res, config.controlDir, url.pathname.slice('/control/'.length));
+        return;
+      }
+      if (url.pathname.startsWith('/assets/')) {
+        serveFile(res, config.assetsDir, url.pathname.slice('/assets/'.length));
+        return;
+      }
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+    } catch (error) {
+      const status = error.status || 500;
+      if (status >= 500) console.error('[http] %s %s: %s', req.method, url.pathname, error.message);
+      if (!res.headersSent) json(res, status, { ok: false, error: error.message });
+      else res.end();
     }
-    if (url.pathname === '/health') {
-      json(res, 200, {
-        ok: true,
-        uptimeSec: Math.round((Date.now() - startAt) / 1000),
-        dataDir: config.dataDir,
-        watcher: watcher.state(),
-        clients: state.clients,
-        lastBroadcastAt: state.lastBroadcastAt,
-      });
-      return;
-    }
-    if (url.pathname === '/api/snapshot') {
-      json(res, 200, buildPayload(state));
-      return;
-    }
-    if (url.pathname === '/overlay' || url.pathname === '/overlay/') {
-      serveFile(res, config.overlayDir, 'index.html');
-      return;
-    }
-    if (url.pathname.startsWith('/overlay/')) {
-      serveFile(res, config.overlayDir, url.pathname.slice('/overlay/'.length));
-      return;
-    }
-    // Aliases for pages cached before asset URLs were made absolute.
-    if (url.pathname === '/app.js' || url.pathname === '/styles.css') {
-      serveFile(res, config.overlayDir, url.pathname.slice(1));
-      return;
-    }
-    if (url.pathname === '/control' || url.pathname === '/control/') {
-      serveFile(res, config.controlDir, 'index.html');
-      return;
-    }
-    if (url.pathname.startsWith('/control/')) {
-      serveFile(res, config.controlDir, url.pathname.slice('/control/'.length));
-      return;
-    }
-    if (url.pathname.startsWith('/assets/')) {
-      serveFile(res, config.assetsDir, url.pathname.slice('/assets/'.length));
-      return;
-    }
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not found');
   });
 
   const hub = createHub(server, '/ws');
   hub.on('connection', (client) => {
     state.clients = hub.clients.size;
+    refreshAssets();
     const payload = state.snapshot
       ? buildPayload(state)
       : {
           type: 'waiting',
           message: 'Waiting for gamestate.json from Civ IV...',
           watcher: watcher.state(),
+          assetFallbacks: state.assetFallbacks,
         };
     client.send(JSON.stringify(payload));
     console.log('[ws] client connected (%d total)', hub.clients.size);
@@ -158,11 +263,10 @@ function main() {
     state.goals = readGoals(config.goalsFile);
     state.watcherState = watcher.status;
     state.lastWriteAt = meta.mtimeMs ? new Date(meta.mtimeMs).toISOString() : null;
+    refreshAssets();
     const key = stablePayloadKey(state);
     if (key === state.currentKey) return;
-    state.currentKey = key;
-    state.lastBroadcastAt = new Date().toISOString();
-    hub.broadcast(JSON.stringify(buildPayload(state)));
+    broadcast('snapshot');
     const metaData = snapshot.meta || {};
     const identity = snapshot.identity || {};
     console.log(
@@ -177,12 +281,18 @@ function main() {
   watcher.start();
 
   server.listen(config.port, config.host, () => {
-    console.log('Civ IV Info Bar companion server (Phase 1)');
+    console.log('Civ IV Info Bar companion server (Phase 2)');
     console.log('  overlay : http://localhost:%d/overlay', config.port);
     console.log('  control : http://localhost:%d/control', config.port);
     console.log('  socket  : ws://localhost:%d/ws', config.port);
     console.log('  health  : http://localhost:%d/health', config.port);
     console.log('  data    : %s (poll %dms, debounce %dms)', config.dataDir, config.pollMs, config.debounceMs);
+    const assetStatus = assets.status();
+    if (assetStatus.available) {
+      console.log('  assets  : %d icons (%s)', assetStatus.assets, assetStatus.generatedAt || 'unknown');
+    } else {
+      console.log('  assets  : none yet - run node tools/build-assets.js');
+    }
   });
 
   let shuttingDown = false;

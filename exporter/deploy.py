@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deploy the Phase 1 exporter into the AND2 BUG Mod installation.
+"""Deploy the Civ IV info bar exporter into the AND2 BUG Mod installation.
 
 Runs on WSL (Python 3). Reads .env from the repository root, copies the
 Python 2.4 plugin into <AND2_MOD_DIR>/Assets/Python/, renders the generated
@@ -132,7 +132,7 @@ def main() -> int:
         return 0
 
     if args.uninstall:
-        print("Uninstalling Phase 1 exporter...")
+        print("Uninstalling the info bar exporter...")
         if init_xml.is_file():
             patched = patch_registration(init_xml.read_text(encoding="utf-8"), False)
             write_text(init_xml, patched, args.dry_run, "restored init.xml registry")
@@ -146,7 +146,7 @@ def main() -> int:
     if not PLUGIN_SOURCE.is_file() or not CONFIG_TEMPLATE.is_file():
         raise DeployError("Exporter source files are missing from %s" % PLUGIN_SOURCE.parent)
 
-    print("Deploying Phase 1 exporter...")
+    print("Deploying the info bar exporter...")
     if not args.dry_run:
         python_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PLUGIN_SOURCE, plugin_target)

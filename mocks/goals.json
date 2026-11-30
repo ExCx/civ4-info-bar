@@ -1,9 +1,12 @@
 {
-  "primaryPlan": "Phase 1 smoke test: verify the end-to-end pipeline",
-  "shortTermCheck": "WebSocket receives accented leader names intact",
+  "primaryPlan": "Oracle slingshot into Monarchy, then settle the marble coast and push a stack at Suleiman before he reaches Feudalism.",
+  "shortTermCheck": "Whip the library in Istanbul, finish Masonry in 4 turns, keep two axes parked on the eastern frontier.",
   "uiOverrides": {
     "pinnedSlide": null,
     "pauseRotation": false
   },
-  "manualChyron": []
+  "manualChyron": [
+    "Golden Age: 12 turns of doubled Great Person points \u2014 do not build wonders we cannot finish",
+    "Judaism shrine secured: keep Nicaea on missionary duty"
+  ]
 }

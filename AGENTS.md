@@ -3,8 +3,8 @@
 ## 1. Project Overview
 Build a fully automated, broadcast-quality browser overlay for **Twitch streams of Civilization IV: Rise of Mankind — A New Dawn (AND2)**.
 
-- **Target Dimensions:** `2400 x 320 px` (OBS Browser Source).
-- **Core Concept:** A persistent **Left Anchor** (`640 x 284 px`), a rotating **Right Stage** (`1760 x 284 px`, 6 slides cycling every 18–20s), and a continuous **Bottom Chyron** (`2400 x 36 px`).
+- **Target Dimensions:** `1720 x 210 px` (OBS Browser Source).
+- **Core Concept:** A persistent **Left Anchor** (`540 x 210 px`, full height), a rotating **Right Stage** (`1180 x 210 px`, 6 slides cycling every 18–20s, with the **Bottom Chyron** (`1180 x 26 px`) pinned under it).
 - **Automation:** 100% automated game-state extraction via an in-game BUG Mod Python plugin, paired with a manual web Control Panel (`/control`) strictly for Strategic Goals, Slide Pinning, and Chyron Injections.
 
 ---
@@ -63,12 +63,12 @@ The exporter has full C++ engine access and MUST strictly filter data by what th
 - **Theme:** Deep slate-navy (`#10151F` at 92% opacity), `1px` burnished gold borders (`#C8A253`), inner dividers (`#242E42`).
 - **Yield Colors:** Science `#4DA6FF` | Gold `#F4C430` | Food `#6BCB77` | Prod `#E88D4F` | Culture `#C06C84` | Espionage `#38B2AC` | Alert/War `#E63946`.
 
-### Zone 1: Left Anchor (`640 x 284 px` — Persistent)
-1. **Identity Strip (`640 x 96`):** `84x84` Leader Portrait (civ-color border + Era badge), Leader/Civ Name, Traits, Settings (`Difficulty | Speed | Map | Options`), Turn & Year.
-2. **Civics & Religion (`640 x 84`):** Dynamic **2x4 grid** for AND2's 8 civic categories (red pulse if `inAnarchy`, gold glow if Golden Age) + State Religion icon with Holy City / Shrine / AP Resident badges.
-3. **Strategic Goal Box (`640 x 104`):** Gold left accent bar. Line 1: `primaryPlan`. Line 2: `shortTermCheck`.
+### Zone 1: Left Anchor (`540 x 210 px` — Persistent, full height)
+1. **Identity Strip (`540 x 70`):** `58x58` Leader Portrait (civ-color border + Era badge), Leader/Civ Name, Traits, Settings (`Difficulty | Speed | Map`), Turn & Year.
+2. **Civics & Religion (`540 x 66`):** Dynamic **2x4 grid** for AND2's 8 civic categories (red pulse if `inAnarchy`, gold glow if Golden Age) + State Religion icon with Holy City / Shrine / AP Resident badges.
+3. **Strategic Goal Box (`540 x 74`):** Gold left accent bar. Line 1: `primaryPlan`. Line 2: `shortTermCheck`.
 
-### Zone 2: Right Stage (`1760 x 284 px` — Rotates Every 18–20s)
+### Zone 2: Right Stage (`1180 x 210 px` — Rotates Every 18–20s)
 Top edge includes a `3px` slide progress bar (tinted crimson during War Mode) and slide indicator dots.
 1. **Economy, Yields & Tech:** 3 cols — Sliders + Treasury/Runway + Yields/GA | Active Tech progress + recent 3 techs | Monopoly & Tradeable Tech Radar.
 2. **Diplomatic Web:** Up to 8 Rival Cards sorted by priority (*At War -> Plotting War -> Neighbor -> Score*), auto-paging if >8 met. Shows Portrait, Attitude border, Score/Rank, Worst Enemy, Red Fist (WHEOOHRN), Vassal/Master link.
@@ -77,7 +77,7 @@ Top edge includes a `3px` slide progress bar (tinted crimson during War Mode) an
 5. **Great People & Wonders:** 2 cols — Top 3 GP cities with turns left & segmented odds bar | Wonders in progress + Owned Wonders icon grid.
 6. **Military & War Room:** 3 cols — Top 6 unit types + upkeep | Power Ratios vs. top 4 neighbors | GG XP bar, War Weariness, and active War Ledger (Kills/Losses, Hammer Efficiency, Cities Captured). *War Mode:* Double rotation weight when `isAtWar == true`.
 
-### Zone 3: Bottom Chyron (`2400 x 36 px` — Continuous Scroll)
+### Zone 3: Bottom Chyron (`1180 x 26 px` — under the right stage)
 Scrolling chronicle of major game milestones + manual chyron injections. Current-turn events highlighted in gold.
 
 ---
