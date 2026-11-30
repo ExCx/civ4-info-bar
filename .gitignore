@@ -3,4 +3,6 @@ cat << 'EOF' > .gitignore
 node_modules/
 *.log
 .DS_Store
+__pycache__/
+*.pyc
 EOF

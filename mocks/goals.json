@@ -1,0 +1,9 @@
+{
+  "primaryPlan": "Phase 1 smoke test: verify the end-to-end pipeline",
+  "shortTermCheck": "WebSocket receives accented leader names intact",
+  "uiOverrides": {
+    "pinnedSlide": null,
+    "pauseRotation": false
+  },
+  "manualChyron": []
+}

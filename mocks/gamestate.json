@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "schemaVersion": 1,
+    "campaignId": "leader_ataturk__civ_ottoman__earth18civs__epic__-10000",
+    "turn": 143,
+    "yearText": "9950 BC",
+    "timestamp": "2026-11-30T12:34:56Z"
+  },
+  "identity": {
+    "leaderKey": "leader_ataturk",
+    "leaderName": "Atatürk",
+    "civKey": "civ_ottoman",
+    "civName": "Ottoman Empire",
+    "civColorHex": "#6D7A3A",
+    "eraKey": "era_dawn_of_man",
+    "traits": [
+      "trait_creative",
+      "trait_philosophical"
+    ],
+    "difficulty": "Monarch",
+    "gameSpeed": "Epic",
+    "mapScript": "Earth18Civs",
+    "gameOptions": [
+      "No Tech Trading"
+    ]
+  }
+}

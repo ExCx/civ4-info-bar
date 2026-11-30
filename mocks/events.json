@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "campaignId": "leader_ataturk__civ_ottoman__earth18civs__epic__-10000",
+    "turn": 143
+  },
+  "chronicleEvents": [
+    {
+      "type": "TECH_ACQUIRED",
+      "headline": "Atatürk learned Civil Service",
+      "isPlayerInvolved": true
+    },
+    {
+      "type": "GREAT_PERSON_BORN",
+      "headline": "Great Engineer born in Tenochtitlán",
+      "isPlayerInvolved": false
+    }
+  ],
+  "combatDeltas": []
+}

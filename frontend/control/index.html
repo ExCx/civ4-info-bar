@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Civ IV Info Bar - Control (Phase 1 placeholder)</title>
+  <style>
+    body { margin: 0; padding: 32px; background: #10151F; color: #E6EBF2;
+           font-family: "Segoe UI", Arial, sans-serif; }
+    h1 { margin: 0 0 8px; font-size: 28px; color: #C8A253; }
+    p { color: #9AA7BC; font-size: 18px; }
+    .card { margin-top: 24px; padding: 20px; border: 1px solid #242E42; background: #151C29; }
+    code { display: block; white-space: pre-wrap; word-break: break-word; color: #4DA6FF; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Civ IV Info Bar &middot; Control</h1>
+  <p>Phase 1 placeholder. The full dark-mode dashboard for strategic goals,
+     slide pinning and chyron injection arrives in Phase 2/4.</p>
+  <div class="card">
+    <h2>Server health</h2>
+    <code id="health">loading&hellip;</code>
+  </div>
+  <div class="card">
+    <h2>Latest payload (/api/snapshot)</h2>
+    <code id="payload">loading&hellip;</code>
+  </div>
+  <script>
+    function refresh() {
+      fetch('/health').then(function (r) { return r.json(); })
+        .then(function (data) {
+          document.getElementById('health').textContent = JSON.stringify(data, null, 2);
+        }).catch(function (error) {
+          document.getElementById('health').textContent = String(error);
+        });
+      fetch('/api/snapshot').then(function (r) { return r.json(); })
+        .then(function (data) {
+          document.getElementById('payload').textContent = JSON.stringify(data, null, 2);
+        }).catch(function (error) {
+          document.getElementById('payload').textContent = String(error);
+        });
+    }
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,190 @@
+/* Civ IV Info Bar - Phase 1 barebones overlay.
+   Canvas: 2400 x 320. Only transform/opacity are animated (GPU-only). */
+:root {
+  --bg: rgba(16, 21, 31, 0.92);
+  --gold: #C8A253;
+  --divider: #242E42;
+  --text: #E6EBF2;
+  --muted: #9AA7BC;
+  --science: #4DA6FF;
+  --alert: #E63946;
+  --civ-color: #C8A253;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 2400px;
+  height: 320px;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text);
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 18px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.bar {
+  position: relative;
+  width: 2400px;
+  height: 320px;
+  background: var(--bg);
+  border: 1px solid var(--gold);
+}
+
+/* ---------------- Zone 1: left anchor ---------------- */
+.left-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 640px;
+  height: 284px;
+  overflow: hidden;
+  border-right: 1px solid var(--divider);
+}
+
+.panel { position: relative; overflow: hidden; }
+
+.identity-strip {
+  display: flex;
+  align-items: center;
+  width: 640px;
+  height: 96px;
+  padding: 6px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.portrait {
+  position: relative;
+  flex: 0 0 84px;
+  width: 84px;
+  height: 84px;
+  border: 2px solid var(--civ-color);
+  background: linear-gradient(150deg, #2B3446 0%, #131A27 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.portrait-initial { font-size: 32px; color: var(--gold); font-weight: 700; }
+
+.era-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  padding: 0 4px;
+  background: var(--gold);
+  color: #10151F;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.identity-main { flex: 1 1 auto; padding-left: 12px; min-width: 0; }
+
+.leader-line { display: flex; align-items: baseline; gap: 10px; height: 26px; }
+.leader-name { font-size: 24px; font-weight: 600; white-space: nowrap; }
+.civ-name { font-size: 18px; color: var(--muted); white-space: nowrap; }
+
+.traits { height: 20px; font-size: 16px; color: var(--science); white-space: nowrap; overflow: hidden; }
+.trait-chip { margin-right: 8px; }
+.settings { height: 18px; font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+
+.turn-year {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 20px;
+  font-size: 18px;
+}
+.status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; color: var(--muted); }
+.status-dot { width: 9px; height: 9px; border-radius: 50%; background: #E63946; }
+.status-dot.online { background: #6BCB77; }
+.status-dot.waiting { background: var(--gold); }
+
+.civics-religion {
+  width: 640px;
+  height: 84px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--divider);
+}
+.strategic-goal {
+  width: 640px;
+  height: 104px;
+  padding: 8px 12px 8px 18px;
+  border-left: 4px solid var(--gold);
+}
+
+.panel-title { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+.phase-note { margin: 0; font-size: 18px; color: var(--muted); }
+
+/* ---------------- Zone 2: right stage ---------------- */
+.right-stage {
+  position: absolute;
+  left: 640px;
+  top: 0;
+  width: 1760px;
+  height: 284px;
+  overflow: hidden;
+}
+
+.progress-track { position: absolute; left: 0; top: 0; width: 1760px; height: 3px; background: var(--divider); }
+.progress-fill { width: 0%; height: 3px; background: var(--gold); transition: width 400ms linear; }
+.progress-fill.war { background: var(--alert); }
+
+.stage-head {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 1760px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+.slide-dots { display: flex; gap: 8px; }
+.slide-dots .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--divider); }
+.slide-dots .dot.active { background: var(--gold); }
+.stage-label { font-size: 16px; color: var(--muted); letter-spacing: 1px; }
+
+.stage-body { position: absolute; left: 0; top: 33px; width: 1760px; height: 251px; }
+.slide {
+  position: absolute;
+  inset: 0;
+  padding: 14px 18px;
+  opacity: 0;
+  transform: translateX(12px);
+  transition: transform 400ms ease, opacity 400ms ease;
+  will-change: transform, opacity;
+}
+.slide.active { opacity: 1; transform: translateX(0); }
+.slide-title { font-size: 26px; font-weight: 600; margin-bottom: 8px; }
+
+/* ---------------- Zone 3: chyron ---------------- */
+.chyron {
+  position: absolute;
+  left: 0;
+  top: 284px;
+  width: 2400px;
+  height: 36px;
+  overflow: hidden;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+}
+.chyron-track {
+  display: inline-flex;
+  white-space: nowrap;
+  will-change: transform;
+  animation: chyron-scroll 40s linear infinite;
+}
+.chyron-item { padding-right: 90px; font-size: 18px; color: var(--text); }
+.chyron-item.highlight { color: var(--gold); }
+
+@keyframes chyron-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
