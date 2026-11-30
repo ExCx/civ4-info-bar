@@ -1,0 +1,305 @@
+{
+  "meta": {
+    "schemaVersion": 1,
+    "campaignId": "leader_ataturk__civ_ottoman__earth18civs__epic__-10000",
+    "turn": 0,
+    "yearText": "4000 BC",
+    "timestamp": "2026-11-30T12:34:56Z"
+  },
+  "identity": {
+    "leaderKey": "leader_ataturk",
+    "leaderName": "Atat\u00fcrk",
+    "civKey": "civ_ottoman",
+    "civName": "Ottoman Empire",
+    "civColorHex": "#6D7A3A",
+    "eraKey": "era_dawn_of_man",
+    "traits": [
+      "trait_creative",
+      "trait_philosophical"
+    ],
+    "difficulty": "Monarch",
+    "gameSpeed": "Epic",
+    "mapScript": "Earth18Civs",
+    "gameOptions": [
+      "No Tech Trading"
+    ]
+  },
+  "civics": {
+    "inAnarchy": false,
+    "anarchyTurns": 0,
+    "categories": [
+      {
+        "categoryKey": "civicoption_government",
+        "categoryName": "Government",
+        "civicKey": "civic_hereditary_rule",
+        "civicName": "Hereditary Rule"
+      },
+      {
+        "categoryKey": "civicoption_legal",
+        "categoryName": "Legal",
+        "civicKey": "civic_bureaucracy",
+        "civicName": "Bureaucracy"
+      },
+      {
+        "categoryKey": "civicoption_labor",
+        "categoryName": "Labor",
+        "civicKey": "civic_serfdom",
+        "civicName": "Serfdom"
+      },
+      {
+        "categoryKey": "civicoption_economy",
+        "categoryName": "Economy",
+        "civicKey": "civic_decentralization",
+        "civicName": "Decentralization"
+      },
+      {
+        "categoryKey": "civicoption_religion",
+        "categoryName": "Religion",
+        "civicKey": "civic_organized_religion",
+        "civicName": "Organized Religion"
+      },
+      {
+        "categoryKey": "civicoption_education",
+        "categoryName": "Education",
+        "civicKey": "civic_apprenticeship",
+        "civicName": "Apprenticeship"
+      },
+      {
+        "categoryKey": "civicoption_healthcare",
+        "categoryName": "Health Care",
+        "civicKey": "civic_herbalism",
+        "civicName": "Herbalism"
+      },
+      {
+        "categoryKey": "civicoption_military",
+        "categoryName": "Military",
+        "civicKey": "civic_standing_army",
+        "civicName": "Standing Army"
+      }
+    ]
+  },
+  "religion": {
+    "stateReligionKey": "religion_judaism",
+    "stateReligionName": "Judaism",
+    "ownsHolyCity": true,
+    "ownsShrine": true,
+    "isApResident": true
+  },
+  "economy": {
+    "goldenAge": {
+      "isActive": false,
+      "turnsRemaining": 0,
+      "gpRequiredForNext": 300
+    },
+    "sliders": {
+      "science": 60,
+      "gold": 20,
+      "culture": 10,
+      "espionage": 10
+    },
+    "treasury": {
+      "currentGold": 340,
+      "netGpt": 12,
+      "runwayTurns": 28
+    },
+    "yields": {
+      "beakers": 48,
+      "culture": 14,
+      "espionage": 6
+    }
+  },
+  "tech": {
+    "current": {
+      "techKey": "tech_masonry",
+      "techName": "Masonry",
+      "progressPct": 65,
+      "turnsLeft": 4
+    },
+    "recentCompleted": [
+      "tech_mysticism",
+      "tech_meditation"
+    ],
+    "monopolyTechs": [
+      "tech_masonry"
+    ],
+    "tradeableFromAi": [
+      "tech_wheel",
+      "tech_agriculture"
+    ]
+  },
+  "diplomacy": {
+    "rivals": [
+      {
+        "playerId": 1,
+        "leaderKey": "leader_suleyman",
+        "leaderName": "Suleiman",
+        "civKey": "civ_ottoman",
+        "score": 820,
+        "scoreRank": 2,
+        "attitude": "Cautious",
+        "isAtWar": false,
+        "isPlottingWar": false,
+        "worstEnemyLeaderKey": "leader_pericles",
+        "vassalOfPlayerId": null,
+        "isNeighbor": true
+      },
+      {
+        "playerId": 2,
+        "leaderKey": "leader_pericles",
+        "leaderName": "Pericles",
+        "civKey": "civ_greek",
+        "score": 910,
+        "scoreRank": 1,
+        "attitude": "Pleased",
+        "isAtWar": false,
+        "isPlottingWar": false,
+        "worstEnemyLeaderKey": "leader_suleyman",
+        "vassalOfPlayerId": null,
+        "isNeighbor": false
+      },
+      {
+        "playerId": 3,
+        "leaderKey": "leader_bismarck",
+        "leaderName": "Bismarck",
+        "civKey": "civ_german",
+        "score": 640,
+        "scoreRank": 3,
+        "attitude": "Annoyed",
+        "isAtWar": true,
+        "isPlottingWar": false,
+        "worstEnemyLeaderKey": "leader_ataturk",
+        "vassalOfPlayerId": null,
+        "isNeighbor": true
+      }
+    ]
+  },
+  "demographics": {
+    "metrics": [
+      {
+        "name": "GNP",
+        "rank": 2,
+        "myValue": 120,
+        "rivalBest": 180,
+        "rivalAvg": 140
+      },
+      {
+        "name": "Mfg",
+        "rank": 3,
+        "myValue": 44,
+        "rivalBest": 90,
+        "rivalAvg": 60
+      },
+      {
+        "name": "Crop",
+        "rank": 1,
+        "myValue": 88,
+        "rivalBest": 70,
+        "rivalAvg": 62
+      },
+      {
+        "name": "Soldiers",
+        "rank": 4,
+        "myValue": 6,
+        "rivalBest": 12,
+        "rivalAvg": 8
+      },
+      {
+        "name": "Land",
+        "rank": 2,
+        "myValue": 14,
+        "rivalBest": 20,
+        "rivalAvg": 16
+      }
+    ],
+    "powerSeriesPoint": {
+      "score": 820,
+      "gnp": 120,
+      "power": 6,
+      "rivalScore": 910,
+      "rivalGnp": 180,
+      "rivalPower": 12
+    }
+  },
+  "cities": {
+    "totalCityCount": 0,
+    "isPreSettlement": true,
+    "featured": []
+  },
+  "greatPeopleAndWonders": {
+    "gpCandidates": [
+      {
+        "cityName": "Istanbul",
+        "turnsLeft": 8,
+        "odds": [
+          {
+            "unitKey": "unit_great_scientist",
+            "unitName": "Great Scientist",
+            "pct": 70
+          },
+          {
+            "unitKey": "unit_great_merchant",
+            "unitName": "Great Merchant",
+            "pct": 30
+          }
+        ]
+      },
+      {
+        "cityName": "Nicaea",
+        "turnsLeft": 14,
+        "odds": [
+          {
+            "unitKey": "unit_great_prophet",
+            "unitName": "Great Prophet",
+            "pct": 100
+          }
+        ]
+      }
+    ],
+    "wondersInProgress": [
+      {
+        "cityName": "Ankara",
+        "wonderKey": "building_pyramids",
+        "wonderName": "Pyramids",
+        "turnsLeft": 12
+      }
+    ],
+    "ownedWonders": [
+      "building_stonehenge"
+    ]
+  },
+  "military": {
+    "isAtWar": false,
+    "unitUpkeepGold": 4,
+    "greatGeneralXpCurrent": 12,
+    "greatGeneralXpTarget": 100,
+    "warWearinessLevel": 0,
+    "topUnits": [
+      {
+        "unitKey": "unit_warrior",
+        "count": 3
+      },
+      {
+        "unitKey": "unit_worker",
+        "count": 2
+      },
+      {
+        "unitKey": "unit_axeman",
+        "count": 2
+      }
+    ],
+    "powerRatios": [
+      {
+        "playerId": 1,
+        "leaderKey": "leader_suleyman",
+        "ratio": 0.8,
+        "hasIntel": true
+      },
+      {
+        "playerId": 3,
+        "leaderKey": "leader_bismarck",
+        "ratio": 1.2,
+        "hasIntel": false
+      }
+    ]
+  }
+}

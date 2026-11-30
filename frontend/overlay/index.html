@@ -53,8 +53,109 @@
       <div class="stage-body">
         <section class="slide active" id="slide-economy">
           <div class="slide-title">Economy, Yields &amp; Tech</div>
-          <p class="phase-note">Phase 3 &mdash; six rotating slides with GPU-only crossfades</p>
-          <p class="phase-note">Left anchor is live: portrait, 8 civics, state religion and strategic goal.</p>
+          <div class="econ-grid">
+            <div class="econ-col">
+              <div class="subhead">Sliders</div>
+              <div class="slider-row"><span class="slider-label">Science</span><div class="slider-bar"><div class="slider-fill sci" id="sl-sci"></div></div><span class="slider-pct" id="sl-sci-pct">0%</span></div>
+              <div class="slider-row"><span class="slider-label">Gold</span><div class="slider-bar"><div class="slider-fill gold" id="sl-gold"></div></div><span class="slider-pct" id="sl-gold-pct">0%</span></div>
+              <div class="slider-row"><span class="slider-label">Culture</span><div class="slider-bar"><div class="slider-fill cul" id="sl-cul"></div></div><span class="slider-pct" id="sl-cul-pct">0%</span></div>
+              <div class="slider-row"><span class="slider-label">Espionage</span><div class="slider-bar"><div class="slider-fill esp" id="sl-esp"></div></div><span class="slider-pct" id="sl-esp-pct">0%</span></div>
+              <div class="treasury">
+                <div class="treasury-row"><span>Gold</span><span id="tr-gold">0</span></div>
+                <div class="treasury-row"><span>Net GPT</span><span id="tr-gpt">0</span></div>
+                <div class="treasury-row"><span>Runway</span><span id="tr-runway">—</span></div>
+              </div>
+              <div class="yields">
+                <div class="yield-chip sci"><span class="yield-name">Beakers</span><span id="yd-beakers">0</span></div>
+                <div class="yield-chip cul"><span class="yield-name">Culture</span><span id="yd-culture">0</span></div>
+                <div class="yield-chip esp"><span class="yield-name">Espionage</span><span id="yd-esp">0</span></div>
+              </div>
+            </div>
+            <div class="econ-col">
+              <div class="subhead">Research</div>
+              <div class="tech-current">
+                <div class="tech-name" id="tech-current-name">—</div>
+                <div class="tech-bar"><div class="tech-fill" id="tech-progress"></div></div>
+                <div class="tech-meta"><span id="tech-pct">0%</span><span id="tech-turns">— turns</span></div>
+              </div>
+              <div class="subhead">Recent</div>
+              <ul class="tech-recent" id="tech-recent"></ul>
+            </div>
+            <div class="econ-col">
+              <div class="subhead">Monopoly Techs</div>
+              <div class="chip-list" id="tech-monopoly"></div>
+              <div class="subhead">Tradeable from AI</div>
+              <div class="chip-list" id="tech-tradeable"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" id="slide-diplomacy">
+          <div class="slide-title">Diplomatic Web</div>
+          <div class="rival-grid" id="rival-grid"></div>
+        </section>
+
+        <section class="slide" id="slide-demographics">
+          <div class="slide-title">Demographics &amp; Trends</div>
+          <div class="demo-grid">
+            <div class="demo-col">
+              <table class="demo-table">
+                <thead><tr><th>Metric</th><th>Rank</th><th>Mine</th><th>Rival Best</th><th>Rival Avg</th></tr></thead>
+                <tbody id="demo-rows"></tbody>
+              </table>
+            </div>
+            <div class="demo-col">
+              <div class="subhead">Trends (last 40 turns)</div>
+              <div class="spark-row"><span class="spark-label">Score</span><svg class="spark" id="spark-score" viewBox="0 0 200 40" preserveAspectRatio="none"></svg></div>
+              <div class="spark-row"><span class="spark-label">GNP</span><svg class="spark" id="spark-gnp" viewBox="0 0 200 40" preserveAspectRatio="none"></svg></div>
+              <div class="spark-row"><span class="spark-label">Power</span><svg class="spark" id="spark-power" viewBox="0 0 200 40" preserveAspectRatio="none"></svg></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" id="slide-cities">
+          <div class="slide-title">Crown Jewels (Cities)</div>
+          <div class="city-grid" id="city-grid"></div>
+          <div class="city-empty" id="city-empty"></div>
+        </section>
+
+        <section class="slide" id="slide-gp">
+          <div class="slide-title">Great People &amp; Wonders</div>
+          <div class="gp-grid">
+            <div class="gp-col">
+              <div class="subhead">GP Candidates</div>
+              <div id="gp-candidates"></div>
+            </div>
+            <div class="gp-col">
+              <div class="subhead">Wonders in Progress</div>
+              <div id="wip-list"></div>
+              <div class="subhead">Owned Wonders</div>
+              <div class="wonder-grid" id="owned-wonders"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" id="slide-military">
+          <div class="slide-title">Military &amp; War Room</div>
+          <div class="mil-grid">
+            <div class="mil-col">
+              <div class="subhead">Top Units</div>
+              <div id="mil-units"></div>
+              <div class="mil-meta">Upkeep: <span id="mil-upkeep">0</span> gpt</div>
+            </div>
+            <div class="mil-col">
+              <div class="subhead">Power Ratios</div>
+              <div id="mil-ratios"></div>
+            </div>
+            <div class="mil-col">
+              <div class="subhead">Great General</div>
+              <div class="gg-bar"><div class="gg-fill" id="gg-fill"></div></div>
+              <div class="mil-meta"><span id="gg-text">0 / 0 XP</span></div>
+              <div class="mil-meta">War Weariness: <span id="ww-level">0</span></div>
+              <div class="subhead">War Ledger</div>
+              <div class="mil-meta" id="war-ledger">No active war</div>
+            </div>
+          </div>
         </section>
       </div>
       <!-- Zone 3: bottom chyron (1180 x 26), limited to the right stage -->

@@ -740,6 +740,1100 @@ def _collect_golden_age():
     }
 
 
+# Phase 3 module-level state (minimal, bounded; not turn history/sparklines).
+_KNOWN_TECHS = []
+_RECENT_TECHS = []
+
+
+def _met_player_ids(gc, game, player):
+    result = []
+    try:
+        active_team = int(player.getTeam())
+    except:
+        return result
+    count = 64
+    try:
+        n = int(gc.getGame().getNumPlayers())
+        if n > 0:
+            count = n
+    except:
+        pass
+    for pid in range(count):
+        try:
+            other = gc.getPlayer(pid)
+        except:
+            continue
+        if other is None:
+            continue
+        try:
+            if not other.isAlive():
+                continue
+        except:
+            continue
+        try:
+            if pid == int(game.getActivePlayer()):
+                continue
+        except:
+            continue
+        try:
+            if not gc.getTeam(active_team).isHasMet(other.getTeam()):
+                continue
+        except:
+            continue
+        try:
+            if other.isBarbarian():
+                continue
+        except:
+            pass
+        try:
+            if other.isMinorCiv():
+                continue
+        except:
+            pass
+        result.append((pid, other))
+    return result
+
+
+def _leader_key(player):
+    gc = _context()
+    try:
+        info = gc.getLeaderHeadInfo(player.getLeaderType())
+        return _slug(_type_of(info))
+    except:
+        return u""
+
+
+def _civ_key_of_player(player):
+    gc = _context()
+    try:
+        info = gc.getCivilizationInfo(player.getCivilizationType())
+        return _slug(_type_of(info))
+    except:
+        return u""
+
+
+def _attitude_name(value):
+    names = ["Furious", "Annoyed", "Cautious", "Pleased", "Friendly"]
+    try:
+        v = int(value)
+        if 0 <= v < len(names):
+            return names[v]
+    except:
+        pass
+    return u"Unknown"
+
+
+def _max_or_none(vals):
+    if vals:
+        return max(vals)
+    return None
+
+def _prio(flag):
+    if flag:
+        return 0
+    return 1
+
+def _collect_economy():
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {}
+    science_pct = 0
+    gold_pct = 0
+    culture_pct = 0
+    espionage_pct = 0
+    try:
+        science_pct = int(player.getCommercePercent(CommerceTypes.COMMERCE_RESEARCH))
+    except:
+        science_pct = 0
+    try:
+        gold_pct = int(player.getCommercePercent(CommerceTypes.COMMERCE_GOLD))
+    except:
+        gold_pct = 0
+    try:
+        culture_pct = int(player.getCommercePercent(CommerceTypes.COMMERCE_CULTURE))
+    except:
+        culture_pct = 0
+    try:
+        espionage_pct = int(player.getCommercePercent(CommerceTypes.COMMERCE_ESPIONAGE))
+    except:
+        espionage_pct = 0
+
+    current_gold = 0
+    net_gpt = 0
+    try:
+        current_gold = int(player.getGold())
+    except:
+        current_gold = 0
+    try:
+        net_gpt = int(player.getGoldPerTurn())
+    except:
+        net_gpt = 0
+    runway = None
+    if net_gpt and net_gpt > 0:
+        try:
+            runway = int(current_gold / net_gpt)
+        except:
+            runway = None
+
+    beakers = 0
+    culture_rate = 0
+    espionage_rate = 0
+    try:
+        beakers = int(player.getCommerceRate(CommerceTypes.COMMERCE_RESEARCH))
+    except:
+        beakers = 0
+    try:
+        culture_rate = int(player.getCommerceRate(CommerceTypes.COMMERCE_CULTURE))
+    except:
+        culture_rate = 0
+    try:
+        espionage_rate = int(player.getCommerceRate(CommerceTypes.COMMERCE_ESPIONAGE))
+    except:
+        espionage_rate = 0
+
+    return {
+        "sliders": {
+            "science": science_pct,
+            "gold": gold_pct,
+            "culture": culture_pct,
+            "espionage": espionage_pct,
+        },
+        "treasury": {
+            "currentGold": current_gold,
+            "netGpt": net_gpt,
+            "runwayTurns": runway,
+        },
+        "yields": {
+            "beakers": beakers,
+            "culture": culture_rate,
+            "espionage": espionage_rate,
+        },
+        "goldenAge": _collect_golden_age(),
+    }
+
+
+def _collect_tech():
+    global _KNOWN_TECHS, _RECENT_TECHS
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {}
+    team = None
+    try:
+        team = gc.getTeam(player.getTeam())
+    except:
+        team = None
+
+    current_key = u""
+    current_name = u""
+    progress_pct = 0
+    turns_left = None
+    try:
+        tech_index = int(player.getCurrentResearch())
+        if tech_index >= 0:
+            info = gc.getTechInfo(tech_index)
+            current_key = _slug(_type_of(info))
+            current_name = _description(info)
+            if team is not None:
+                try:
+                    cost = int(team.getResearchCost(tech_index))
+                    prog = int(team.getResearchProgress(tech_index))
+                    if cost > 0:
+                        progress_pct = int((prog * 100) / cost)
+                except:
+                    progress_pct = 0
+            try:
+                turns_left = int(player.getResearchTurnsLeft(tech_index, False))
+            except:
+                turns_left = None
+    except:
+        pass
+
+    now_known = []
+    try:
+        num_techs = int(gc.getNumTechInfos())
+    except:
+        num_techs = 0
+    for ti in range(num_techs):
+        try:
+            if team is not None and team.hasTech(ti):
+                now_known.append(ti)
+        except:
+            continue
+
+    new_acquired = []
+    for ti in now_known:
+        if _KNOWN_TECHS and ti not in _KNOWN_TECHS:
+            new_acquired.append(ti)
+    if _KNOWN_TECHS:
+        for ti in new_acquired:
+            if ti not in _RECENT_TECHS:
+                _RECENT_TECHS.insert(0, ti)
+        while len(_RECENT_TECHS) > 3:
+            _RECENT_TECHS.pop()
+    _KNOWN_TECHS = now_known
+
+    recent_completed = []
+    for ti in _RECENT_TECHS:
+        try:
+            info = gc.getTechInfo(ti)
+            recent_completed.append({
+                "techKey": _slug(_type_of(info)),
+                "techName": _description(info),
+            })
+        except:
+            continue
+
+    monopoly = []
+    met_teams = []
+    try:
+        for pid, other in _met_player_ids(gc, game, player):
+            met_teams.append(int(other.getTeam()))
+    except:
+        pass
+    if met_teams:
+        for ti in now_known:
+            is_mono = True
+            for mt in met_teams:
+                try:
+                    if gc.getTeam(mt).hasTech(ti):
+                        is_mono = False
+                        break
+                except:
+                    continue
+            if is_mono:
+                try:
+                    info = gc.getTechInfo(ti)
+                    monopoly.append(_slug(_type_of(info)))
+                except:
+                    continue
+
+    tradeable = []
+    try:
+        for pid, other in _met_player_ids(gc, game, player):
+            if other is None:
+                continue
+            other_team = None
+            try:
+                other_team = gc.getTeam(other.getTeam())
+            except:
+                continue
+            for ti in range(num_techs):
+                try:
+                    if team is not None and team.hasTech(ti):
+                        continue
+                    if other_team is None or not other_team.hasTech(ti):
+                        continue
+                except:
+                    continue
+                can_trade = False
+                try:
+                    trade_data = TradeData()
+                    trade_data.ItemType = TradeableItems.TRADE_TECHNOLOGIES
+                    trade_data.iData = ti
+                    if player.canTradeItem(other.getID(), trade_data, False):
+                        denial = player.getTradeDenial(other.getID(), trade_data)
+                        if int(denial) == 0:
+                            can_trade = True
+                except:
+                    can_trade = False
+                if can_trade:
+                    try:
+                        info = gc.getTechInfo(ti)
+                        key = _slug(_type_of(info))
+                        if key not in tradeable:
+                            tradeable.append(key)
+                    except:
+                        continue
+    except:
+        pass
+
+    return {
+        "current": {
+            "techKey": current_key,
+            "techName": current_name,
+            "progressPct": progress_pct,
+            "turnsLeft": turns_left,
+        },
+        "recentCompleted": recent_completed,
+        "monopolyTechs": monopoly,
+        "tradeableFromAi": tradeable,
+    }
+
+
+def _collect_diplomacy():
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {"rivals": []}
+    active_team = None
+    try:
+        active_team = int(player.getTeam())
+    except:
+        active_team = None
+
+    score_rank_map = {}
+    try:
+        num_players = int(gc.getGame().getNumPlayers())
+    except:
+        num_players = 0
+    if num_players <= 0:
+        num_players = 64
+    for r in range(num_players):
+        try:
+            rp = gc.getGame().getRankPlayer(r)
+            score_rank_map[int(rp)] = r + 1
+        except:
+            continue
+
+    # worst enemy name of active player
+    worst_enemy_name = u""
+    try:
+        worst_enemy_name = player.getWorstEnemyName()
+    except:
+        worst_enemy_name = u""
+
+    rivals = []
+    met_list = _met_player_ids(gc, game, player)
+
+    # name -> leaderKey map for worst enemy resolution
+    name_to_key = {}
+
+    for pid, other in met_list:
+        if other is None:
+            continue
+        try:
+            if int(other.getTeam()) == active_team:
+                continue
+        except:
+            continue
+
+        attitude = _attitude_name(player.AI_getAttitude(other.getID()))
+
+        is_at_war = False
+        try:
+            is_at_war = bool(gc.getTeam(active_team).isAtWar(other.getTeam()))
+        except:
+            is_at_war = False
+
+        vassal_of = None
+        try:
+            if gc.getTeam(other.getTeam()).isAVassal():
+                for t in range(64):
+                    try:
+                        if gc.getTeam(t).isVassal(other.getTeam()):
+                            for mp in range(64):
+                                try:
+                                    mp_obj = gc.getPlayer(mp)
+                                    if mp_obj is not None and int(mp_obj.getTeam()) == t and mp_obj.isAlive():
+                                        vassal_of = mp
+                                        break
+                                except:
+                                    continue
+                            break
+                    except:
+                        continue
+        except:
+            vassal_of = None
+
+        is_neighbor = False
+        try:
+            active_area = None
+            try:
+                ac = player.getCapitalCity()
+                if ac is not None:
+                    active_area = ac.area().getID()
+            except:
+                active_area = None
+            rc = other.getCapitalCity()
+            if rc is not None and active_area is not None:
+                try:
+                    if rc.area().getID() == active_area:
+                        is_neighbor = True
+                except:
+                    is_neighbor = False
+        except:
+            is_neighbor = False
+
+        lk = _leader_key(other)
+        name_to_key[lk] = lk
+        # map by leader name for worst enemy resolution
+        try:
+            lname = _description(gc.getLeaderHeadInfo(other.getLeaderType()))
+            name_to_key[lname] = lk
+        except:
+            pass
+
+        rivals.append({
+            "playerId": int(pid),
+            "leaderKey": lk,
+            "leaderName": _safe_collect("diplo.leaderName", lambda o=other: _description(gc.getLeaderHeadInfo(o.getLeaderType())), u""),
+            "civKey": _safe_collect("diplo.civKey", lambda o=other: _civ_key_of_player(o), u""),
+            "score": _safe_collect("diplo.score", lambda o=other: int(gc.getTeam(o.getTeam()).getTotalVictoryScore()), 0),
+            "scoreRank": score_rank_map.get(int(pid)),
+            "attitude": attitude,
+            "isAtWar": is_at_war,
+            "isPlottingWar": False,
+            "worstEnemyLeaderKey": None,
+            "vassalOfPlayerId": vassal_of,
+            "isNeighbor": is_neighbor,
+            "_other": other,
+        })
+
+    # Resolve worstEnemyLeaderKey per rival.
+    for r in rivals:
+        we_key = None
+        try:
+            # find the matching other
+            for pid2, other2 in met_list:
+                if int(pid2) != r["playerId"]:
+                    continue
+                we_name = other2.getWorstEnemyName()
+                # match by leader name
+                for r2 in rivals:
+                    if r2["leaderName"] == we_name:
+                        we_key = r2["leaderKey"]
+                        break
+                break
+        except:
+            we_key = None
+        r["worstEnemyLeaderKey"] = we_key
+        # remove helper key
+        if "_other" in r:
+            del r["_other"]
+
+    def _priority(r):
+        return (
+            _prio(r.get("isAtWar")),
+            _prio(r.get("isPlottingWar")),
+            _prio(r.get("isNeighbor")),
+            -(r.get("score") or 0),
+        )
+    rivals.sort(key=_priority)
+    return {"rivals": rivals}
+
+
+def _see_demographics_mission(gc):
+    try:
+        for mi in range(int(gc.getNumEspionageMissionInfos())):
+            info = gc.getEspionageMissionInfo(mi)
+            if info is not None and info.isSeeDemographics():
+                return mi
+    except:
+        pass
+    return -1
+
+
+def _can_see_demo(gc, player, target, mission):
+    if mission < 0:
+        return True
+    try:
+        return bool(player.canDoEspionageMission(mission, target.getID(), None, -1))
+    except:
+        return True
+
+
+def _collect_demographics():
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {}
+    team = None
+    try:
+        team = gc.getTeam(player.getTeam())
+    except:
+        team = None
+
+    met_players = []
+    try:
+        for pid, other in _met_player_ids(gc, game, player):
+            met_players.append(other)
+    except:
+        met_players = []
+
+    see_mission = _see_demographics_mission(gc)
+
+    my_gnp = 0
+    my_mfg = 0
+    my_crop = 0
+    try:
+        my_gnp = int(player.getCommerceRate(CommerceTypes.COMMERCE_GOLD)) + int(player.getCommerceRate(CommerceTypes.COMMERCE_RESEARCH)) + int(player.getCommerceRate(CommerceTypes.COMMERCE_CULTURE)) + int(player.getCommerceRate(CommerceTypes.COMMERCE_ESPIONAGE))
+    except:
+        my_gnp = 0
+    try:
+        for ci in range(int(player.getNumCities())):
+            c = player.getCity(ci)
+            if c is None:
+                continue
+            my_mfg += int(c.getYieldRate(YieldTypes.YIELD_PRODUCTION))
+            my_crop += int(c.getYieldRate(YieldTypes.YIELD_FOOD))
+    except:
+        pass
+    my_soldiers = 0
+    try:
+        my_soldiers = int(player.getPower())
+    except:
+        try:
+            if team is not None:
+                my_soldiers = int(team.getPower(False))
+        except:
+            my_soldiers = 0
+    my_land = 0
+    try:
+        my_land = int(player.getTotalLand())
+    except:
+        my_land = 0
+
+    rival_gnps = []
+    rival_mfgs = []
+    rival_crops = []
+    rival_soldiers = []
+    rival_lands = []
+    for other in met_players:
+        if other is None:
+            continue
+        if not _can_see_demo(gc, player, other, see_mission):
+            continue
+        try:
+            rg = int(other.getCommerceRate(CommerceTypes.COMMERCE_GOLD)) + int(other.getCommerceRate(CommerceTypes.COMMERCE_RESEARCH)) + int(other.getCommerceRate(CommerceTypes.COMMERCE_CULTURE)) + int(other.getCommerceRate(CommerceTypes.COMMERCE_ESPIONAGE))
+            rival_gnps.append(rg)
+        except:
+            pass
+        rm = 0
+        rc = 0
+        try:
+            for ci in range(int(other.getNumCities())):
+                c = other.getCity(ci)
+                if c is None:
+                    continue
+                rm += int(c.getYieldRate(YieldTypes.YIELD_PRODUCTION))
+                rc += int(c.getYieldRate(YieldTypes.YIELD_FOOD))
+        except:
+            pass
+        rival_mfgs.append(rm)
+        rival_crops.append(rc)
+        try:
+            rival_soldiers.append(int(other.getPower()))
+        except:
+            pass
+        try:
+            rival_lands.append(int(other.getTotalLand()))
+        except:
+            pass
+
+    def _rank_and_best(my_val, rival_vals):
+        all_vals = list(rival_vals) + [my_val]
+        all_vals.sort(reverse=True)
+        rank = 1
+        for v in all_vals:
+            if v > my_val:
+                rank += 1
+            else:
+                break
+        if rival_vals:
+            rival_best = max(rival_vals)
+        else:
+            rival_best = None
+        rival_avg = None
+        if rival_vals:
+            try:
+                rival_avg = int(sum(rival_vals) / len(rival_vals))
+            except:
+                rival_avg = None
+        return rank, rival_best, rival_avg
+
+    metrics = []
+    labels = [
+        ("GNP", my_gnp, rival_gnps),
+        ("Mfg", my_mfg, rival_mfgs),
+        ("Crop", my_crop, rival_crops),
+        ("Soldiers", my_soldiers, rival_soldiers),
+        ("Land", my_land, rival_lands),
+    ]
+    for name, my_val, rival_vals in labels:
+        rank, best, avg = _rank_and_best(my_val, rival_vals)
+        metrics.append({
+            "name": name,
+            "rank": rank,
+            "myValue": my_val,
+            "rivalBest": best,
+            "rivalAvg": avg,
+        })
+
+    power_series_point = {
+        "score": _safe_collect("demo.score", lambda: int(gc.getTeam(player.getTeam()).getTotalVictoryScore()), 0),
+        "gnp": my_gnp,
+        "power": my_soldiers,
+        "rivalScore": None,
+        "rivalGnp": _max_or_none(rival_gnps),
+        "rivalPower": _max_or_none(rival_soldiers),
+    }
+    seen_scores = []
+    for other in met_players:
+        if not _can_see_demo(gc, player, other, see_mission):
+            continue
+        try:
+            seen_scores.append(int(gc.getTeam(other.getTeam()).getTotalVictoryScore()))
+        except:
+            continue
+    if seen_scores:
+        power_series_point["rivalScore"] = max(seen_scores)
+
+    return {
+        "metrics": metrics,
+        "powerSeriesPoint": power_series_point,
+    }
+
+
+def _collect_cities():
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {}
+    total = 0
+    try:
+        total = int(player.getNumCities())
+    except:
+        total = 0
+
+    is_pre_settlement = (total == 0)
+
+    cities_list = []
+    try:
+        for ci in range(total):
+            c = player.getCity(ci)
+            if c is not None:
+                cities_list.append(c)
+    except:
+        pass
+
+    capital = None
+    for c in cities_list:
+        try:
+            if c.isCapital():
+                capital = c
+                break
+        except:
+            continue
+    if capital is None and cities_list:
+        capital = cities_list[0]
+
+    def _hammers(c):
+        try:
+            return int(c.getYieldRate(YieldTypes.YIELD_PRODUCTION))
+        except:
+            return 0
+    def _commerce(c):
+        try:
+            return int(c.getCommerceRate(CommerceTypes.COMMERCE_RESEARCH)) + int(c.getCommerceRate(CommerceTypes.COMMERCE_GOLD)) + int(c.getCommerceRate(CommerceTypes.COMMERCE_CULTURE)) + int(c.getCommerceRate(CommerceTypes.COMMERCE_ESPIONAGE))
+        except:
+            return 0
+    def _gp_rate(c):
+        try:
+            return int(c.getGreatPeopleRate())
+        except:
+            return 0
+
+    picks = []
+    if capital is not None:
+        picks.append(capital)
+    if cities_list:
+        top_prod = max(cities_list, key=_hammers)
+        if top_prod not in picks:
+            picks.append(top_prod)
+    if cities_list:
+        top_sci = max(cities_list, key=_commerce)
+        if top_sci not in picks:
+            picks.append(top_sci)
+    if cities_list:
+        top_gp = max(cities_list, key=_gp_rate)
+        if top_gp not in picks and _gp_rate(top_gp) > 0:
+            picks.append(top_gp)
+    picks = picks[:4]
+
+    featured = []
+    for c in picks:
+        if c is None:
+            continue
+        name = u""
+        try:
+            name = c.getName()
+        except:
+            try:
+                name = c.getNameKey()
+            except:
+                name = u""
+
+        role_tag = u"city"
+        try:
+            if capital is not None and c.getID() == capital.getID():
+                role_tag = u"capital"
+            elif cities_list and c is max(cities_list, key=_hammers):
+                role_tag = u"production"
+            elif cities_list and c is max(cities_list, key=_commerce):
+                role_tag = u"science"
+            elif cities_list and c is max(cities_list, key=_gp_rate) and _gp_rate(c) > 0:
+                role_tag = u"greatperson"
+        except:
+            role_tag = u"city"
+
+        pop = 0
+        try:
+            pop = int(c.getPopulation())
+        except:
+            pop = 0
+
+        build_key = u""
+        build_name = u""
+        build_pct = 0
+        build_turns = None
+        try:
+            bu = int(c.getProductionUnit())
+            if bu >= 0:
+                info = gc.getUnitInfo(bu)
+                build_key = _slug(_type_of(info))
+                build_name = _description(info)
+            else:
+                bb = int(c.getProductionBuilding())
+                if bb >= 0:
+                    info = gc.getBuildingInfo(bb)
+                    build_key = _slug(_type_of(info))
+                    build_name = _description(info)
+                else:
+                    bp = int(c.getProductionProject())
+                    if bp >= 0:
+                        info = gc.getProjectInfo(bp)
+                        build_key = _slug(_type_of(info))
+                        build_name = _description(info)
+        except:
+            pass
+        try:
+            needed = int(c.getProductionNeeded())
+            done = int(c.getProduction())
+            if needed > 0:
+                build_pct = int((done * 100) / needed)
+        except:
+            build_pct = 0
+        try:
+            build_turns = int(c.getProductionTurnsLeft())
+        except:
+            build_turns = None
+
+        food_net = 0
+        hammers_net = 0
+        commerce_net = 0
+        try:
+            food_net = int(c.getYieldRate(YieldTypes.YIELD_FOOD))
+            hammers_net = int(c.getYieldRate(YieldTypes.YIELD_PRODUCTION))
+            commerce_net = int(c.getCommerceRate(CommerceTypes.COMMERCE_RESEARCH)) + int(c.getCommerceRate(CommerceTypes.COMMERCE_GOLD)) + int(c.getCommerceRate(CommerceTypes.COMMERCE_CULTURE)) + int(c.getCommerceRate(CommerceTypes.COMMERCE_ESPIONAGE))
+        except:
+            pass
+
+        happy_delta = 0
+        health_delta = 0
+        try:
+            happy_delta = int(c.happyLevel() - c.unhappyLevel(0))
+        except:
+            happy_delta = 0
+        try:
+            health_delta = int(c.goodHealth() - c.badHealth(False))
+        except:
+            health_delta = 0
+
+        whip_anger = 0
+        try:
+            whip_anger = int(c.getHurryAngerTimer())
+        except:
+            whip_anger = 0
+
+        featured.append({
+            "name": name,
+            "roleTag": role_tag,
+            "population": pop,
+            "buildKey": build_key,
+            "buildName": build_name,
+            "buildProgressPct": build_pct,
+            "buildTurnsLeft": build_turns,
+            "foodNet": food_net,
+            "hammersNet": hammers_net,
+            "commerceNet": commerce_net,
+            "happyDelta": happy_delta,
+            "healthDelta": health_delta,
+            "whipAngerTurns": whip_anger,
+        })
+
+    return {
+        "totalCityCount": total,
+        "isPreSettlement": is_pre_settlement,
+        "featured": featured,
+    }
+
+
+def _collect_gp_and_wonders():
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {}
+    gp_candidates = []
+    try:
+        for ci in range(int(player.getNumCities())):
+            c = player.getCity(ci)
+            if c is None:
+                continue
+            rate = 0
+            try:
+                rate = int(c.getGreatPeopleRate())
+            except:
+                rate = 0
+            if rate <= 0:
+                continue
+            progress = 0
+            try:
+                progress = int(c.getGreatPeopleProgress())
+            except:
+                progress = 0
+            threshold = 0
+            try:
+                threshold = int(player.greatPeopleThreshold(False))
+            except:
+                threshold = 0
+            turns_left = None
+            if threshold > progress and rate > 0:
+                try:
+                    turns_left = int((threshold - progress + rate - 1) / rate)
+                except:
+                    turns_left = None
+
+            odds = []
+            total_rate = 0
+            gp_unit_types = []
+            try:
+                for ui in range(int(gc.getNumUnitInfos())):
+                    try:
+                        r = int(c.getGreatPeopleUnitRate(ui))
+                        if r > 0:
+                            gp_unit_types.append(ui)
+                            total_rate += r
+                    except:
+                        continue
+            except:
+                pass
+            for ui in gp_unit_types:
+                try:
+                    r = int(c.getGreatPeopleUnitRate(ui))
+                    if total_rate > 0:
+                        pct = int((r * 100) / total_rate)
+                    else:
+                        pct = 0
+                    info = gc.getUnitInfo(ui)
+                    odds.append({
+                        "unitKey": _slug(_type_of(info)),
+                        "unitName": _description(info),
+                        "pct": pct,
+                    })
+                except:
+                    continue
+            name = u""
+            try:
+                name = c.getName()
+            except:
+                name = u""
+            gp_candidates.append({
+                "cityName": name,
+                "turnsLeft": turns_left,
+                "odds": odds,
+                "_rate": rate,
+            })
+    except:
+        pass
+    # sort by rate desc, take top 2
+    gp_candidates.sort(key=lambda g: g.get("_rate", 0), reverse=True)
+    for g in gp_candidates:
+        if "_rate" in g:
+            del g["_rate"]
+    gp_candidates = gp_candidates[:2]
+
+    wonders_in_progress = []
+    try:
+        for ci in range(int(player.getNumCities())):
+            c = player.getCity(ci)
+            if c is None:
+                continue
+            try:
+                bb = int(c.getProductionBuilding())
+            except:
+                bb = -1
+            if bb < 0:
+                continue
+            try:
+                binfo = gc.getBuildingInfo(bb)
+            except:
+                continue
+            is_wonder = False
+            try:
+                if int(binfo.getMaxGlobalInstances()) == 1:
+                    is_wonder = True
+            except:
+                is_wonder = False
+            if not is_wonder:
+                continue
+            name = u""
+            try:
+                name = c.getName()
+            except:
+                name = u""
+            wonders_in_progress.append({
+                "cityName": name,
+                "wonderKey": _slug(_type_of(binfo)),
+                "wonderName": _description(binfo),
+                "turnsLeft": _safe_collect("wip.turns", lambda cc=c: int(cc.getProductionTurnsLeft()), None),
+            })
+    except:
+        pass
+
+    owned_wonders = []
+    try:
+        num_buildings = int(gc.getNumBuildingInfos())
+    except:
+        num_buildings = 0
+    for bi in range(num_buildings):
+        try:
+            binfo = gc.getBuildingInfo(bi)
+            if int(binfo.getMaxGlobalInstances()) != 1:
+                continue
+            has = False
+            try:
+                for ci in range(int(player.getNumCities())):
+                    c = player.getCity(ci)
+                    if c is not None and int(c.getNumBuilding(bi)) > 0:
+                        has = True
+                        break
+            except:
+                has = False
+            if has:
+                owned_wonders.append(_slug(_type_of(binfo)))
+        except:
+            continue
+
+    return {
+        "gpCandidates": gp_candidates,
+        "wondersInProgress": wonders_in_progress,
+        "ownedWonders": owned_wonders,
+    }
+
+
+def _collect_military():
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return {}
+    team = None
+    try:
+        team = gc.getTeam(player.getTeam())
+    except:
+        team = None
+
+    is_at_war = False
+    try:
+        for pid, other in _met_player_ids(gc, game, player):
+            if other is None:
+                continue
+            try:
+                if gc.getTeam(player.getTeam()).isAtWar(other.getTeam()):
+                    is_at_war = True
+                    break
+            except:
+                continue
+    except:
+        is_at_war = False
+
+    unit_upkeep = 0
+    try:
+        unit_upkeep = int(player.getGoldPerUnit())
+    except:
+        unit_upkeep = 0
+
+    gg_xp = 0
+    gg_target = 0
+    try:
+        gg_xp = int(player.getCombatExperience())
+    except:
+        gg_xp = 0
+    try:
+        gg_target = int(player.greatPeopleThreshold(True))
+    except:
+        gg_target = 0
+
+    war_weariness = 0
+    try:
+        war_weariness = int(player.getWarWearinessPercentAnger())
+    except:
+        war_weariness = 0
+
+    unit_counts = {}
+    try:
+        for ui_idx in range(int(player.getNumUnits())):
+            u = player.getUnit(ui_idx)
+            if u is None:
+                continue
+            try:
+                ut = int(u.getUnitType())
+                info = gc.getUnitInfo(ut)
+                key = _slug(_type_of(info))
+                unit_counts[key] = unit_counts.get(key, 0) + 1
+            except:
+                continue
+    except:
+        pass
+    top_units = []
+    for key, count in sorted(unit_counts.items(), key=lambda kv: kv[1], reverse=True)[:6]:
+        top_units.append({"unitKey": key, "count": count})
+
+    power_ratios = []
+    try:
+        my_power = int(player.getPower())
+    except:
+        my_power = 0
+    met = _met_player_ids(gc, game, player)
+    see_mission = _see_demographics_mission(gc)
+    for pid, other in met[:4]:
+        if other is None:
+            continue
+        ratio = None
+        try:
+            their_power = int(other.getPower())
+            if their_power > 0:
+                ratio = float(my_power) / float(their_power)
+        except:
+            ratio = None
+        see_demo = _can_see_demo(gc, player, other, see_mission)
+        if not see_demo:
+            ratio = None
+        power_ratios.append({
+            "playerId": int(pid),
+            "leaderKey": _leader_key(other),
+            "ratio": ratio,
+            "hasIntel": see_demo,
+        })
+
+    return {
+        "isAtWar": is_at_war,
+        "unitUpkeepGold": unit_upkeep,
+        "greatGeneralXpCurrent": gg_xp,
+        "greatGeneralXpTarget": gg_target,
+        "warWearinessLevel": war_weariness,
+        "topUnits": top_units,
+        "powerRatios": power_ratios,
+    }
+
 # ---------------------------------------------------------------------------
 # Snapshot assembly and disk output
 # ---------------------------------------------------------------------------
@@ -748,13 +1842,30 @@ def build_snapshot():
     identity = _safe_collect("identity", _collect_identity, {})
     civics = _safe_collect("civics", _collect_civics, {})
     religion = _safe_collect("religion", _collect_religion, {})
-    golden_age = _safe_collect("economy.goldenAge", _collect_golden_age, {})
+    economy = _safe_collect("economy", _collect_economy, {})
+    tech = _safe_collect("tech", _collect_tech, {})
+    diplomacy = _safe_collect("diplomacy", _collect_diplomacy, {})
+    demographics = _safe_collect("demographics", _collect_demographics, {})
+    cities = _safe_collect("cities", _collect_cities, {})
+    gp_wonders = _safe_collect("greatPeopleAndWonders", _collect_gp_and_wonders, {})
+    military = _safe_collect("military", _collect_military, {})
+    # Ensure economy has goldenAge even if _collect_economy failed.
+    if not isinstance(economy, dict):
+        economy = {}
+    if "goldenAge" not in economy:
+        economy["goldenAge"] = _collect_golden_age()
     return {
         "meta": meta,
         "identity": identity,
         "civics": civics,
         "religion": religion,
-        "economy": {"goldenAge": golden_age},
+        "economy": economy,
+        "tech": tech,
+        "diplomacy": diplomacy,
+        "demographics": demographics,
+        "cities": cities,
+        "greatPeopleAndWonders": gp_wonders,
+        "military": military,
     }
 
 

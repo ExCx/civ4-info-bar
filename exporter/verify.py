@@ -396,6 +396,18 @@ def test_runtime(module) -> None:
             "gpRequiredForNext": 300,
         }, golden_age
         print("  OK: civics (8 categories), religion badges and golden age")
+        # Phase 3: every contracted section must be present and non-crashing.
+        for section in ("economy", "tech", "diplomacy", "demographics", "cities", "greatPeopleAndWonders", "military"):
+            assert section in snapshot, "missing section: " + section
+            assert isinstance(snapshot[section], dict), section + " is not a dict"
+        assert "goldenAge" in snapshot["economy"], snapshot["economy"]
+        assert "rivals" in snapshot["diplomacy"], snapshot["diplomacy"]
+        assert "metrics" in snapshot["demographics"], snapshot["demographics"]
+        assert "featured" in snapshot["cities"], snapshot["cities"]
+        assert "gpCandidates" in snapshot["greatPeopleAndWonders"], snapshot["greatPeopleAndWonders"]
+        assert "topUnits" in snapshot["military"], snapshot["military"]
+        print("  OK: Phase 3 sections present and non-crashing")
+
 
         # Anarchy / no state religion / no golden age must degrade cleanly.
         FakeGC.anarchy = True

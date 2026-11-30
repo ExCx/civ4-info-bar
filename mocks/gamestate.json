@@ -8,7 +8,7 @@
   },
   "identity": {
     "leaderKey": "leader_ataturk",
-    "leaderName": "Atatürk",
+    "leaderName": "Atat\u00fcrk",
     "civKey": "civ_ottoman",
     "civName": "Ottoman Empire",
     "civColorHex": "#6D7A3A",
@@ -90,6 +90,262 @@
       "isActive": true,
       "turnsRemaining": 12,
       "gpRequiredForNext": 300
+    },
+    "sliders": {
+      "science": 60,
+      "gold": 20,
+      "culture": 10,
+      "espionage": 10
+    },
+    "treasury": {
+      "currentGold": 340,
+      "netGpt": 12,
+      "runwayTurns": 28
+    },
+    "yields": {
+      "beakers": 48,
+      "culture": 14,
+      "espionage": 6
     }
+  },
+  "tech": {
+    "current": {
+      "techKey": "tech_masonry",
+      "techName": "Masonry",
+      "progressPct": 65,
+      "turnsLeft": 4
+    },
+    "recentCompleted": [
+      "tech_mysticism",
+      "tech_meditation"
+    ],
+    "monopolyTechs": [
+      "tech_masonry"
+    ],
+    "tradeableFromAi": [
+      "tech_wheel",
+      "tech_agriculture"
+    ]
+  },
+  "diplomacy": {
+    "rivals": [
+      {
+        "playerId": 1,
+        "leaderKey": "leader_suleyman",
+        "leaderName": "Suleiman",
+        "civKey": "civ_ottoman",
+        "score": 820,
+        "scoreRank": 2,
+        "attitude": "Cautious",
+        "isAtWar": false,
+        "isPlottingWar": false,
+        "worstEnemyLeaderKey": "leader_pericles",
+        "vassalOfPlayerId": null,
+        "isNeighbor": true
+      },
+      {
+        "playerId": 2,
+        "leaderKey": "leader_pericles",
+        "leaderName": "Pericles",
+        "civKey": "civ_greek",
+        "score": 910,
+        "scoreRank": 1,
+        "attitude": "Pleased",
+        "isAtWar": false,
+        "isPlottingWar": false,
+        "worstEnemyLeaderKey": "leader_suleyman",
+        "vassalOfPlayerId": null,
+        "isNeighbor": false
+      },
+      {
+        "playerId": 3,
+        "leaderKey": "leader_bismarck",
+        "leaderName": "Bismarck",
+        "civKey": "civ_german",
+        "score": 640,
+        "scoreRank": 3,
+        "attitude": "Annoyed",
+        "isAtWar": true,
+        "isPlottingWar": false,
+        "worstEnemyLeaderKey": "leader_ataturk",
+        "vassalOfPlayerId": null,
+        "isNeighbor": true
+      }
+    ]
+  },
+  "demographics": {
+    "metrics": [
+      {
+        "name": "GNP",
+        "rank": 2,
+        "myValue": 120,
+        "rivalBest": 180,
+        "rivalAvg": 140
+      },
+      {
+        "name": "Mfg",
+        "rank": 3,
+        "myValue": 44,
+        "rivalBest": 90,
+        "rivalAvg": 60
+      },
+      {
+        "name": "Crop",
+        "rank": 1,
+        "myValue": 88,
+        "rivalBest": 70,
+        "rivalAvg": 62
+      },
+      {
+        "name": "Soldiers",
+        "rank": 4,
+        "myValue": 6,
+        "rivalBest": 12,
+        "rivalAvg": 8
+      },
+      {
+        "name": "Land",
+        "rank": 2,
+        "myValue": 14,
+        "rivalBest": 20,
+        "rivalAvg": 16
+      }
+    ],
+    "powerSeriesPoint": {
+      "score": 820,
+      "gnp": 120,
+      "power": 6,
+      "rivalScore": 910,
+      "rivalGnp": 180,
+      "rivalPower": 12
+    }
+  },
+  "cities": {
+    "totalCityCount": 3,
+    "isPreSettlement": false,
+    "featured": [
+      {
+        "name": "Istanbul",
+        "roleTag": "capital",
+        "population": 7,
+        "buildKey": "building_library",
+        "buildName": "Library",
+        "buildProgressPct": 60,
+        "buildTurnsLeft": 3,
+        "foodNet": 4,
+        "hammersNet": 6,
+        "commerceNet": 12,
+        "happyDelta": 2,
+        "healthDelta": 1,
+        "whipAngerTurns": 0
+      },
+      {
+        "name": "Ankara",
+        "roleTag": "production",
+        "population": 4,
+        "buildKey": "unit_axeman",
+        "buildName": "Axeman",
+        "buildProgressPct": 40,
+        "buildTurnsLeft": 2,
+        "foodNet": 3,
+        "hammersNet": 8,
+        "commerceNet": 4,
+        "happyDelta": 1,
+        "healthDelta": 0,
+        "whipAngerTurns": 1
+      },
+      {
+        "name": "Nicaea",
+        "roleTag": "science",
+        "population": 3,
+        "buildKey": "building_monument",
+        "buildName": "Monument",
+        "buildProgressPct": 80,
+        "buildTurnsLeft": 1,
+        "foodNet": 2,
+        "hammersNet": 3,
+        "commerceNet": 9,
+        "happyDelta": 0,
+        "healthDelta": 2,
+        "whipAngerTurns": 0
+      }
+    ]
+  },
+  "greatPeopleAndWonders": {
+    "gpCandidates": [
+      {
+        "cityName": "Istanbul",
+        "turnsLeft": 8,
+        "odds": [
+          {
+            "unitKey": "unit_great_scientist",
+            "unitName": "Great Scientist",
+            "pct": 70
+          },
+          {
+            "unitKey": "unit_great_merchant",
+            "unitName": "Great Merchant",
+            "pct": 30
+          }
+        ]
+      },
+      {
+        "cityName": "Nicaea",
+        "turnsLeft": 14,
+        "odds": [
+          {
+            "unitKey": "unit_great_prophet",
+            "unitName": "Great Prophet",
+            "pct": 100
+          }
+        ]
+      }
+    ],
+    "wondersInProgress": [
+      {
+        "cityName": "Ankara",
+        "wonderKey": "building_pyramids",
+        "wonderName": "Pyramids",
+        "turnsLeft": 12
+      }
+    ],
+    "ownedWonders": [
+      "building_stonehenge"
+    ]
+  },
+  "military": {
+    "isAtWar": true,
+    "unitUpkeepGold": 4,
+    "greatGeneralXpCurrent": 12,
+    "greatGeneralXpTarget": 100,
+    "warWearinessLevel": 15,
+    "topUnits": [
+      {
+        "unitKey": "unit_warrior",
+        "count": 3
+      },
+      {
+        "unitKey": "unit_worker",
+        "count": 2
+      },
+      {
+        "unitKey": "unit_axeman",
+        "count": 2
+      }
+    ],
+    "powerRatios": [
+      {
+        "playerId": 1,
+        "leaderKey": "leader_suleyman",
+        "ratio": 0.8,
+        "hasIntel": true
+      },
+      {
+        "playerId": 3,
+        "leaderKey": "leader_bismarck",
+        "ratio": 1.2,
+        "hasIntel": false
+      }
+    ]
   }
 }

@@ -4,8 +4,7 @@ Broadcast-quality 1720×210 browser overlay for Twitch streams of
 **Civilization IV: Rise of Mankind — A New Dawn (AND2)**, driven 100% by an
 in-game Python plugin plus a manual operator dashboard.
 
-Implementation status: **Phase 2 complete** — asset pipeline, Left Anchor and
-`/control` are done. See `AGENTS.md` for the full roadmap.
+Implementation status: **Phase 3 complete** — all six rotating slides live (economy, diplomacy, demographics, cities, GP & wonders, military). See `AGENTS.md` for the full roadmap.
 
 | Folder | Contents |
 | --- | --- |
@@ -13,7 +12,7 @@ Implementation status: **Phase 2 complete** — asset pipeline, Left Anchor and
 | `tools/` | `.fpk` / XML / `.dds` → `.webp` pipeline (sharp, custom DDS decoder), `verify.js` |
 | `server/` | Polling watcher, WebSocket broadcaster, asset index, `/api/goals` write API |
 | `frontend/` | `overlay/` (1720×210 OBS source) and `control/` (operator dashboard) |
-| `mocks/` | Turn 143 snapshot with 8 civics, Judaism badges, active Golden Age |
+| `mocks/` | Turn 0, Anarchy, Late-Game + default Turn 143 snapshots (all Phase 3 fields) |
 
 ## Quick verification (no Civ IV needed)
 

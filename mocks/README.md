@@ -1,11 +1,10 @@
 # Mocks (Phase 2)
 
-`gamestate.json` is a realistic Phase 2 snapshot for Atatürk of the Ottomans on
-turn 143: all eight AND2 civic categories, Judaism as the state religion with
-holy city + shrine + Apostolic Palace badges, and an active Golden Age. The
-accented leader name exercises UTF-8 sanitization end to end, and the asset keys
-(`leader_ataturk`, `civic_hereditary_rule`, `religion_judaism`) all exist in the
-generated manifest.
+`gamestate.json` is the default Turn 143 snapshot (all Phase 3 fields populated:
+economy, tech, diplomacy, demographics, cities, GP & wonders, military).
+`gamestate.turn0.json`, `gamestate.anarchy.json` and `gamestate.lategame.json`
+exercise the Turn 0 (pre-settlement), Anarchy and Late-Game (war, renaissance)
+variants. All use an accented leader name for UTF-8 coverage.
 
 `goals.json` is a sample strategic goal with pinning/pause overrides and two
 manual chyron headlines. `events.json` is a forward-looking Phase 4 sample that

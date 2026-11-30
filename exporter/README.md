@@ -1,7 +1,8 @@
 # Exporter (Phase 2)
 
 `Civ4InfoBarExporter.py` is a standalone Python 2.4 BUG Mod module. It writes
-`meta`, `identity`, `civics`, `religion` and `economy.goldenAge` to
+`meta`, `identity`, `civics`, `religion`, `economy`, `tech`, `diplomacy`,
+`demographics`, `cities`, `greatPeopleAndWonders` and `military` to
 `<LIVE_DATA_WIN_PATH>\gamestate.json`.
 
 ## Behaviour
@@ -32,6 +33,18 @@
 | `economy.goldenAge.isActive` | `player.isGoldenAge()` | Drives the gold glow |
 | `economy.goldenAge.turnsRemaining` | `player.getGoldenAgeTurns()` | |
 | `economy.goldenAge.gpRequiredForNext` | `player.greatPeopleThreshold(False)` | |
+
+## Phase 3 collectors
+
+| Section | Source | Anti-spoiler notes |
+| --- | --- | --- |
+| `economy` | `player.getCommercePercent/Rate`, `getGold`, `getGoldPerTurn` | Sliders + treasury + yields |
+| `tech` | `player.getCurrentResearch`, team `getResearchProgress/Cost`, `getResearchTurnsLeft` | recent = diff vs. last snapshot; monopoly = techs no met rival has; tradeable via `TradeData`/`canTradeItem` |
+| `diplomacy.rivals[]` | met, alive players only | war/tech/met on **Team**; cities/civics/attitude on **Player** |
+| `demographics` | city yield sums + `getPower`/`getTotalLand` | rival best/avg only for rivals visible via the see-demographics espionage mission |
+| `cities.featured[]` | capital + top prod/sci/GP cities | happy/health deltas; whip anger timer |
+| `greatPeopleAndWonders` | `getGreatPeopleRate/Progress`, wonder buildings (maxGlobalInstances==1) | top 2 GP cities with odds |
+| `military` | `getPower`, unit counts, `getCombatExperience` | power ratios gated by espionage visibility (null = "No Intel") |
 
 Every call above was checked against the C++ headers shipped with AND2
 (`CvGameCoreDLL/CyPlayer.h`, `CyGame.h`, `CvInfos.h`) rather than guessed.

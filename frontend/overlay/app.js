@@ -1,6 +1,4 @@
-/* Phase 2 overlay client: persistent Left Anchor (identity, 8 civics,
-   state religion, strategic goal) plus the Phase 3 right-stage shell.
-   Consumes the merged WebSocket payload from the companion server. */
+/* Phase 3 overlay client: persistent Left Anchor + 6 rotating slides. */
 (function () {
   'use strict';
 
@@ -15,8 +13,6 @@
     eraName: byId('era-name'),
     traits: byId('traits'),
     settings: byId('settings'),
-    turn: byId('turn-label'),
-    year: byId('year-label'),
     statusDot: byId('status-dot'),
     statusText: byId('status-text'),
     civicsPanel: byId('civics-panel'),
@@ -27,11 +23,14 @@
     religionName: byId('religion-name'),
     goalPanel: byId('goal-panel'),
     goalPrimary: byId('goal-primary'),
-    goalShort: byId('goal-short'),
     chyronTrack: byId('chyron-track'),
     progressFill: byId('progress-fill'),
     stageLabel: byId('stage-label'),
+    slideDots: byId('slide-dots'),
   };
+
+  var SLIDE_IDS = ['slide-economy','slide-diplomacy','slide-demographics','slide-cities','slide-gp','slide-military'];
+  var SLIDE_DURATION = 19000;
 
   var state = {
     socket: null,
@@ -39,19 +38,21 @@
     payload: null,
     chyronKey: '',
     civicKey: '',
+    slideIndex: 0,
+    slideOrder: [0,1,2,3,4,5],
+    slideTimer: null,
+    progressTimer: null,
+    progressStart: 0,
+    pinnedSlide: null,
+    pauseRotation: false,
     connectTimer: null,
   };
 
-  window.addEventListener('error', function () {
-    setStatus('offline', 'script error');
-  });
+  window.addEventListener('error', function () { setStatus('offline', 'script error'); });
 
   function setText(node, value) {
     if (!node) return;
-    if (value === null || value === undefined || value === '') {
-      node.textContent = '\u2014';
-      return;
-    }
+    if (value === null || value === undefined || value === '') { node.textContent = '\u2014'; return; }
     node.textContent = String(value);
   }
 
@@ -66,24 +67,14 @@
 
   function assetUrl(payload, key, fallbackName) {
     if (key && payload.assets && payload.assets[key]) return payload.assets[key];
-    if (fallbackName && payload.assetFallbacks && payload.assetFallbacks[fallbackName]) {
-      return payload.assetFallbacks[fallbackName];
-    }
+    if (fallbackName && payload.assetFallbacks && payload.assetFallbacks[fallbackName]) return payload.assetFallbacks[fallbackName];
     return null;
   }
 
-  /** Show an icon, or hide it so the surrounding placeholder/fallback shows. */
   function setImage(img, url) {
     if (!img) return;
-    if (!url) {
-      img.style.visibility = 'hidden';
-      img.removeAttribute('src');
-      return;
-    }
-    img.onerror = function () {
-      img.style.visibility = 'hidden';
-      img.removeAttribute('src');
-    };
+    if (!url) { img.style.visibility = 'hidden'; img.removeAttribute('src'); return; }
+    img.onerror = function () { img.style.visibility = 'hidden'; img.removeAttribute('src'); };
     img.style.visibility = 'visible';
     img.src = url;
   }
@@ -96,33 +87,22 @@
     return text.replace(/\b[a-z]/g, function (letter) { return letter.toUpperCase(); });
   }
 
-  /** The era badge is only ~78px wide, so show its first word ("DAWN"). */
   function eraBadgeLabel(key) {
     var words = String(key || '').replace(/^era_/, '').replace(/_/g, ' ').trim();
     if (!words) return '\u2014';
     return words.split(' ')[0].toUpperCase();
   }
 
+  /* ---------------- Left Anchor ---------------- */
+
   function renderIdentity(snapshot, payload) {
     var identity = snapshot.identity || {};
     var meta = snapshot.meta || {};
-
     setText(nodes.leader, identity.leaderName || 'Unknown leader');
     setText(nodes.civ, identity.civName);
     setText(nodes.portraitInitial, (identity.leaderName || '?').charAt(0).toUpperCase());
     setText(nodes.eraName, eraBadgeLabel(identity.eraKey));
-    if (nodes.eraName) {
-      nodes.eraName.title = 'Era: ' + pretty(identity.eraKey, 'era_');
-    }
-
-    var portraitUrl = assetUrl(payload, identity.leaderKey, 'leader');
-    setImage(nodes.portrait, portraitUrl);
-    if (nodes.portrait) {
-      nodes.portrait.title = portraitUrl
-        ? (identity.leaderName || 'Leader') + ' of ' + (identity.civName || 'unknown civ')
-        : identity.leaderName || 'Leader';
-    }
-
+    if (nodes.eraName) nodes.eraName.title = 'Era: ' + pretty(identity.eraKey, 'era_');
     if (nodes.traits) {
       while (nodes.traits.firstChild) nodes.traits.removeChild(nodes.traits.firstChild);
       var traits = identity.traits || [];
@@ -130,99 +110,51 @@
         var chip = document.createElement('span');
         chip.className = 'trait-chip';
         var label = pretty(traits[i], 'trait_');
-        chip.textContent = label;
-        chip.title = label;
+        chip.textContent = label; chip.title = label;
         nodes.traits.appendChild(chip);
       }
       if (traits.length === 0) nodes.traits.textContent = '\u2014';
     }
-
-    // Map script keys arrive as AND_Earth2; make them human readable.
-    var mapLabel = String(identity.mapScript || '').replace(/_/g, ' ').trim();
-    var bits = [identity.difficulty, identity.gameSpeed, mapLabel];
+    var bits = [identity.difficulty, identity.gameSpeed, String(identity.mapScript || '').replace(/_/g, ' ').trim()];
     var valid = [];
-    for (var j = 0; j < bits.length; j += 1) {
-      if (bits[j]) valid.push(bits[j]);
-    }
-    if (nodes.settings) {
-      nodes.settings.textContent = valid.join('  |  ');
-      nodes.settings.title = valid.join(' | ');
-    }
-
-    if (nodes.bar && identity.civColorHex) {
-      nodes.bar.style.setProperty('--civ-color', identity.civColorHex);
-    }
-  }
-
-  function civicCell(category, payload) {
-    var cell = document.createElement('div');
-    cell.className = 'civic';
-
-    var icon = document.createElement('img');
-    icon.className = 'civic-icon';
-    icon.alt = '';
-    icon.width = 24;
-    icon.height = 24;
-    var civicKey = category && category.civicKey;
-    setImage(icon, assetUrl(payload, civicKey, 'civic'));
-    cell.appendChild(icon);
-
-    var text = document.createElement('div');
-    text.className = 'civic-text';
-
-    var categoryLabel = document.createElement('span');
-    categoryLabel.className = 'civic-category';
-    categoryLabel.textContent = category && category.categoryName
-      ? category.categoryName
-      : pretty(category && category.categoryKey, 'civicoption_');
-    text.appendChild(categoryLabel);
-
-    var name = document.createElement('span');
-    name.className = 'civic-name';
-    name.textContent = category && category.civicName ? category.civicName : '\u2014';
-    text.appendChild(name);
-
-    cell.appendChild(text);
-    cell.title = categoryLabel.textContent + ': ' + name.textContent;
-    return cell;
+    for (var j = 0; j < bits.length; j += 1) if (bits[j]) valid.push(bits[j]);
+    if (nodes.settings) { nodes.settings.textContent = valid.join('  |  '); nodes.settings.title = valid.join(' | '); }
+    if (nodes.bar && identity.civColorHex) nodes.bar.style.setProperty('--civ-color', identity.civColorHex);
+    setImage(nodes.portrait, assetUrl(payload, identity.leaderKey, 'leader'));
   }
 
   function renderCivics(snapshot, payload) {
     var civics = snapshot.civics || {};
     var categories = civics.categories || [];
     var goldenAge = (snapshot.economy && snapshot.economy.goldenAge) || {};
-
     if (nodes.civicsPanel) {
       nodes.civicsPanel.classList.toggle('anarchy', Boolean(civics.inAnarchy));
       nodes.civicsPanel.classList.toggle('golden-age', Boolean(goldenAge.isActive));
-      var title = [];
-      if (civics.inAnarchy) title.push('Anarchy: ' + (civics.anarchyTurns || 0) + ' turns');
-      if (goldenAge.isActive) title.push('Golden Age: ' + (goldenAge.turnsRemaining || 0) + ' turns left');
-      nodes.civicsPanel.title = title.join(' | ');
     }
-
-    var signature = JSON.stringify([
-      categories.map(function (category) {
-        return [
-          category.categoryKey,
-          category.civicName,
-          category.civicKey,
-          payload.assets ? payload.assets[category.civicKey] || null : null,
-        ];
-      }),
-      Boolean(civics.inAnarchy),
-    ]);
+    var signature = JSON.stringify([categories.map(function (c) { return [c.categoryKey, c.civicName, c.civicKey, payload.assets ? payload.assets[c.civicKey] || null : null]; }), Boolean(civics.inAnarchy)]);
     if (signature === state.civicKey) return;
     state.civicKey = signature;
-
     if (!nodes.civicsGrid) return;
     while (nodes.civicsGrid.firstChild) nodes.civicsGrid.removeChild(nodes.civicsGrid.firstChild);
-
     var list = categories.slice(0, 8);
     while (list.length < 8) list.push(null);
     for (var i = 0; i < list.length; i += 1) {
-      var cell = civicCell(list[i], payload);
-      if (civics.inAnarchy && list[i]) cell.classList.add('anarchy');
+      var cell = document.createElement('div');
+      cell.className = 'civic' + (civics.inAnarchy && list[i] ? ' anarchy' : '');
+      var icon = document.createElement('img');
+      icon.className = 'civic-icon'; icon.alt = ''; icon.width = 22; icon.height = 22;
+      var ck = list[i] && list[i].civicKey;
+      setImage(icon, assetUrl(payload, ck, 'civic'));
+      cell.appendChild(icon);
+      var text = document.createElement('div'); text.className = 'civic-text';
+      var cl = document.createElement('span'); cl.className = 'civic-category';
+      cl.textContent = list[i] && list[i].categoryName ? list[i].categoryName : pretty(list[i] && list[i].categoryKey, 'civicoption_');
+      text.appendChild(cl);
+      var nm = document.createElement('span'); nm.className = 'civic-name';
+      nm.textContent = list[i] && list[i].civicName ? list[i].civicName : '\u2014';
+      text.appendChild(nm);
+      cell.appendChild(text);
+      cell.title = cl.textContent + ': ' + nm.textContent;
       nodes.civicsGrid.appendChild(cell);
     }
   }
@@ -231,77 +163,62 @@
     var religion = snapshot.religion || {};
     var key = religion.stateReligionKey;
     var badges = [];
-
     if (religion.ownsHolyCity) badges.push({ code: 'H', cls: 'holy', title: 'Owns the holy city' });
     if (religion.ownsShrine) badges.push({ code: 'S', cls: 'shrine', title: 'Owns the shrine' });
     if (religion.isApResident) badges.push({ code: 'AP', cls: 'ap', title: 'Apostolic Palace resident' });
-
     var hasReligion = Boolean(key);
     if (nodes.religionBlock) {
       nodes.religionBlock.classList.toggle('empty', !hasReligion && badges.length === 0);
-      nodes.religionBlock.title = hasReligion
-        ? (religion.stateReligionName || pretty(key, 'religion_')) +
-          (badges.length ? ' (' + badges.map(function (badge) { return badge.title; }).join(', ') + ')' : '')
-        : 'No state religion';
+      nodes.religionBlock.title = hasReligion ? (religion.stateReligionName || pretty(key, 'religion_')) + (badges.length ? ' (' + badges.map(function (b) { return b.title; }).join(', ') + ')' : '') : 'No state religion';
     }
-
     setImage(nodes.religionIcon, assetUrl(payload, key, 'religion'));
-
-    if (nodes.religionName) {
-      nodes.religionName.textContent = hasReligion ? '' : 'NONE';
-    }
-
+    if (nodes.religionName) nodes.religionName.textContent = hasReligion ? '' : 'NONE';
     if (!nodes.religionBadges) return;
     while (nodes.religionBadges.firstChild) nodes.religionBadges.removeChild(nodes.religionBadges.firstChild);
     for (var i = 0; i < badges.length; i += 1) {
-      var badge = document.createElement('span');
-      badge.className = 'religion-badge ' + badges[i].cls;
-      badge.textContent = badges[i].code;
-      badge.title = badges[i].title;
-      nodes.religionBadges.appendChild(badge);
+      var b = document.createElement('span');
+      b.className = 'religion-badge ' + badges[i].cls;
+      b.textContent = badges[i].code; b.title = badges[i].title;
+      nodes.religionBadges.appendChild(b);
     }
   }
 
   function renderGoals(payload) {
     var goals = payload.goals || {};
     var primary = typeof goals.primaryPlan === 'string' ? goals.primaryPlan.trim() : '';
-
     if (nodes.goalPrimary) {
       nodes.goalPrimary.textContent = primary || 'No strategy set \u2014 open /control to add one.';
       nodes.goalPrimary.classList.toggle('empty', !primary);
     }
-    if (nodes.goalPanel) {
-      nodes.goalPanel.title = primary || 'Strategic goal is empty';
-    }
+    if (nodes.goalPanel) nodes.goalPanel.title = primary || 'Strategic goal is empty';
+    state.pinnedSlide = (goals.uiOverrides && goals.uiOverrides.pinnedSlide) || null;
+    state.pauseRotation = Boolean(goals.uiOverrides && goals.uiOverrides.pauseRotation);
+    applySlidePinning();
   }
+
+  /* ---------------- Chyron ---------------- */
 
   function renderChyron(payload) {
     var goals = payload.goals || {};
     var manual = Array.isArray(goals.manualChyron) ? goals.manualChyron : [];
     var parts = [];
-
     if (manual.length > 0) {
-      for (var m = 0; m < manual.length; m += 1) {
-        if (manual[m]) parts.push({ text: String(manual[m]), highlight: true });
-      }
+      for (var m = 0; m < manual.length; m += 1) if (manual[m]) parts.push({ text: String(manual[m]), highlight: true });
     } else {
       var chronicle = payload.chronicle || [];
       for (var i = 0; i < chronicle.length && i < 25; i += 1) {
-        var event = chronicle[i];
-        if (event && event.headline) parts.push({ text: String(event.headline), highlight: Boolean(event.isCurrentTurn) });
+        var e = chronicle[i];
+        if (e && e.headline) parts.push({ text: String(e.headline), highlight: Boolean(e.isCurrentTurn) });
       }
     }
     if (parts.length === 0) {
       parts.push({ text: 'CIV IV INFO BAR \u00B7 LEFT ANCHOR ONLINE', highlight: false });
       parts.push({ text: 'Strategic goals update live from /control', highlight: false });
     }
-
     var key = JSON.stringify(parts);
     if (key === state.chyronKey || !nodes.chyronTrack) return;
     state.chyronKey = key;
-
     while (nodes.chyronTrack.firstChild) nodes.chyronTrack.removeChild(nodes.chyronTrack.firstChild);
-    // Two identical halves make translateX(-50%) loop seamlessly.
     for (var copy = 0; copy < 2; copy += 1) {
       for (var p = 0; p < parts.length; p += 1) {
         var span = document.createElement('span');
@@ -310,16 +227,447 @@
         nodes.chyronTrack.appendChild(span);
       }
     }
-
-    // 45-55 px/sec target, independent of the number of items.
     var half = nodes.chyronTrack.scrollWidth / 2;
-    if (half > 0) {
-      nodes.chyronTrack.style.animationDuration = Math.max(18, half / 50).toFixed(2) + 's';
-    }
+    if (half > 0) nodes.chyronTrack.style.animationDuration = Math.max(18, half / 50).toFixed(2) + 's';
     nodes.chyronTrack.style.animation = 'none';
     void nodes.chyronTrack.offsetWidth;
     nodes.chyronTrack.style.animation = '';
   }
+
+  /* ---------------- Economy slide ---------------- */
+
+  function renderEconomy(snapshot, payload) {
+    var economy = snapshot.economy || {};
+    var sliders = economy.sliders || {};
+    function setSlider(id, pctId, value) {
+      var v = Math.max(0, Math.min(100, Number(value) || 0));
+      var fill = byId(id); var pct = byId(pctId);
+      if (fill) fill.style.width = v + '%';
+      if (pct) pct.textContent = v + '%';
+    }
+    setSlider('sl-sci', 'sl-sci-pct', sliders.science);
+    setSlider('sl-gold', 'sl-gold-pct', sliders.gold);
+    setSlider('sl-cul', 'sl-cul-pct', sliders.culture);
+    setSlider('sl-esp', 'sl-esp-pct', sliders.espionage);
+    var t = economy.treasury || {};
+    setText(byId('tr-gold'), t.currentGold);
+    setText(byId('tr-gpt'), t.netGpt);
+    setText(byId('tr-runway'), t.runwayTurns === null || t.runwayTurns === undefined ? '\u2014' : t.runwayTurns + ' turns');
+    var y = economy.yields || {};
+    setText(byId('yd-beakers'), y.beakers);
+    setText(byId('yd-culture'), y.culture);
+    setText(byId('yd-esp'), y.espionage);
+
+    var tech = snapshot.tech || {};
+    var cur = tech.current || {};
+    setText(byId('tech-current-name'), cur.techName || cur.techKey || '\u2014');
+    var pct = Math.max(0, Math.min(100, Number(cur.progressPct) || 0));
+    var tf = byId('tech-progress'); if (tf) tf.style.width = pct + '%';
+    setText(byId('tech-pct'), pct + '%');
+    setText(byId('tech-turns'), (cur.turnsLeft === null || cur.turnsLeft === undefined ? '\u2014' : cur.turnsLeft) + ' turns');
+
+    var recent = byId('tech-recent');
+    if (recent) {
+      while (recent.firstChild) recent.removeChild(recent.firstChild);
+      var rc = tech.recentCompleted || [];
+      for (var i = 0; i < rc.length && i < 3; i += 1) {
+        var li = document.createElement('li');
+        var name = (typeof rc[i] === 'string') ? rc[i] : (rc[i] && (rc[i].techName || rc[i].techKey));
+        li.textContent = pretty(name, 'tech_');
+        recent.appendChild(li);
+      }
+      if (rc.length === 0) { var li2 = document.createElement('li'); li2.textContent = '\u2014'; li2.style.color = '#9AA7BC'; recent.appendChild(li2); }
+    }
+    function renderChips(id, keys) {
+      var node = byId(id); if (!node) return;
+      while (node.firstChild) node.removeChild(node.firstChild);
+      var list = keys || [];
+      if (list.length === 0) { var s = document.createElement('span'); s.className = 'chip'; s.textContent = '\u2014'; s.style.color = '#9AA7BC'; node.appendChild(s); return; }
+      for (var i = 0; i < list.length; i += 1) {
+        var chip = document.createElement('span');
+        chip.className = 'chip';
+        var k = (typeof list[i] === 'string') ? list[i] : (list[i] && (list[i].techKey || list[i]));
+        chip.textContent = pretty(k, 'tech_');
+        node.appendChild(chip);
+      }
+    }
+    renderChips('tech-monopoly', tech.monopolyTechs);
+    renderChips('tech-tradeable', tech.tradeableFromAi);
+  }
+
+  /* ---------------- Diplomacy slide ---------------- */
+
+  function renderDiplomacy(snapshot, payload) {
+    var diplomacy = snapshot.diplomacy || {};
+    var rivals = diplomacy.rivals || [];
+    var grid = byId('rival-grid');
+    if (!grid) return;
+    while (grid.firstChild) grid.removeChild(grid.firstChild);
+    var page = byId('rival-page');
+    var shown = rivals.slice(0, 6);
+    if (page) page.textContent = rivals.length > 6 ? 'Page 1 of ' + Math.ceil(rivals.length / 6) + ' \u00B7 ' + rivals.length + ' rivals met' : (rivals.length + ' rivals met');
+    for (var i = 0; i < shown.length; i += 1) {
+      var r = shown[i];
+      var card = document.createElement('div');
+      var cls = 'rival-card';
+      if (r.isAtWar) cls += ' war';
+      else if (r.isPlottingWar) cls += ' plotting';
+      else if (r.isNeighbor) cls += ' neighbor';
+      card.className = cls;
+      var head = document.createElement('div'); head.className = 'rival-head';
+      var img = document.createElement('img'); img.className = 'rival-portrait'; img.alt = '';
+      img.width = 30; img.height = 30;
+      setImage(img, assetUrl(payload, r.leaderKey, 'leader'));
+      head.appendChild(img);
+      var nameWrap = document.createElement('div'); nameWrap.style.minWidth = '0'; nameWrap.style.flex = '1';
+      var nm = document.createElement('div'); nm.className = 'rival-name'; nm.textContent = r.leaderName || '\u2014';
+      var cv = document.createElement('div'); cv.className = 'rival-civ'; cv.textContent = pretty(r.civKey, 'civ_');
+      nameWrap.appendChild(nm); nameWrap.appendChild(cv);
+      head.appendChild(nameWrap);
+      card.appendChild(head);
+      var meta = document.createElement('div'); meta.className = 'rival-meta';
+      var score = document.createElement('span'); score.textContent = 'Score ' + (r.score === null || r.score === undefined ? '\u2014' : r.score) + (r.scoreRank ? ' (#' + r.scoreRank + ')' : '');
+      var att = document.createElement('span'); att.className = 'rival-attitude ' + (r.attitude || ''); att.textContent = r.attitude || '\u2014';
+      meta.appendChild(score); meta.appendChild(att);
+      card.appendChild(meta);
+      var badges = document.createElement('div'); badges.className = 'rival-badges';
+      if (r.isAtWar) { var b = document.createElement('span'); b.className = 'rival-badge'; b.textContent = 'AT WAR'; b.style.color = 'var(--alert)'; badges.appendChild(b); }
+      if (r.isPlottingWar) { var b2 = document.createElement('span'); b2.className = 'rival-badge'; b2.textContent = 'PLOTTING'; b2.style.color = 'var(--alert)'; badges.appendChild(b2); }
+      if (r.isNeighbor) { var b3 = document.createElement('span'); b3.className = 'rival-badge'; b3.textContent = 'NEIGHBOR'; badges.appendChild(b3); }
+      if (r.vassalOfPlayerId !== null && r.vassalOfPlayerId !== undefined) { var b4 = document.createElement('span'); b4.className = 'rival-badge'; b4.textContent = 'VASSAL'; badges.appendChild(b4); }
+      if (r.worstEnemyLeaderKey) { var b5 = document.createElement('span'); b5.className = 'rival-badge'; b5.textContent = 'WE: ' + pretty(r.worstEnemyLeaderKey, 'leader_'); badges.appendChild(b5); }
+      card.appendChild(badges);
+      grid.appendChild(card);
+    }
+    if (shown.length === 0) {
+      var empty = document.createElement('div'); empty.style.color = '#9AA7BC'; empty.style.padding = '20px'; empty.textContent = 'No rivals met yet.'; grid.appendChild(empty);
+    }
+  }
+
+  /* ---------------- Demographics slide ---------------- */
+
+  function renderDemographics(snapshot, payload) {
+    var demo = snapshot.demographics || {};
+    var rows = byId('demo-rows');
+    if (rows) {
+      while (rows.firstChild) rows.removeChild(rows.firstChild);
+      var metrics = demo.metrics || [];
+      for (var i = 0; i < metrics.length; i += 1) {
+        var m = metrics[i];
+        var tr = document.createElement('tr');
+        var cells = [m.name || '\u2014', m.rank, m.myValue, m.rivalBest, m.rivalAvg];
+        for (var c = 0; c < cells.length; c += 1) {
+          var td = document.createElement('td');
+          var v = cells[c];
+          td.textContent = (v === null || v === undefined) ? '\u2014' : v;
+          tr.appendChild(td);
+        }
+        rows.appendChild(tr);
+      }
+      if (metrics.length === 0) {
+        var tr2 = document.createElement('tr'); var td2 = document.createElement('td'); td2.colSpan = 5; td2.textContent = '\u2014'; td2.style.color = '#9AA7BC'; tr2.appendChild(td2); rows.appendChild(tr2);
+      }
+    }
+    renderSparkline(byId('spark-score'), historyArray(payload, ['score']), '#C8A253');
+    renderSparkline(byId('spark-gnp'), historyArray(payload, ['gnp']), '#4DA6FF');
+    renderSparkline(byId('spark-power'), historyArray(payload, ['power']), '#E88D4F');
+  }
+
+  function historyArray(payload, keys) {
+    var history = payload.history || {};
+    var sp = history.sparklines || {};
+    for (var k = 0; k < keys.length; k += 1) {
+      if (Array.isArray(sp[keys[k]])) return sp[keys[k]];
+    }
+    // try nested
+    for (var name in sp) {
+      if (!Object.prototype.hasOwnProperty.call(sp, name)) continue;
+      if (keys.indexOf(name.toLowerCase()) !== -1 && Array.isArray(sp[name])) return sp[name];
+    }
+    return [];
+  }
+
+  function renderSparkline(svg, values, color) {
+    if (!svg) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var w = 200, h = 40, pad = 2;
+    if (!Array.isArray(values) || values.length < 2) {
+      var t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t.setAttribute('x', '100'); t.setAttribute('y', '22'); t.setAttribute('text-anchor', 'middle');
+      t.setAttribute('fill', '#9AA7BC'); t.setAttribute('font-size', '11');
+      t.textContent = 'no data';
+      svg.appendChild(t);
+      return;
+    }
+    var min = Math.min.apply(null, values);
+    var max = Math.max.apply(null, values);
+    if (max === min) { max = min + 1; }
+    var pts = [];
+    for (var i = 0; i < values.length; i += 1) {
+      var x = pad + (i / (values.length - 1)) * (w - 2 * pad);
+      var y = h - pad - ((values[i] - min) / (max - min)) * (h - 2 * pad);
+      pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+    }
+    var poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    poly.setAttribute('points', pts.join(' '));
+    poly.setAttribute('fill', 'none');
+    poly.setAttribute('stroke', color);
+    poly.setAttribute('stroke-width', '1.6');
+    poly.setAttribute('stroke-linejoin', 'round');
+    poly.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(poly);
+    // last point dot
+    var last = pts[pts.length - 1].split(',');
+    var dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('cx', last[0]); dot.setAttribute('cy', last[1]); dot.setAttribute('r', '2.2');
+    dot.setAttribute('fill', color);
+    svg.appendChild(dot);
+  }
+
+  /* ---------------- Cities slide ---------------- */
+
+  function renderCities(snapshot, payload) {
+    var cities = snapshot.cities || {};
+    var featured = cities.featured || [];
+    var grid = byId('city-grid'); var empty = byId('city-empty');
+    if (grid) {
+      while (grid.firstChild) grid.removeChild(grid.firstChild);
+      if (featured.length === 0) {
+        if (empty) empty.textContent = cities.isPreSettlement ? 'Pre-settlement \u2014 no cities yet.' : 'No featured cities.';
+        grid.style.display = 'none';
+        if (empty) empty.style.display = 'block';
+      } else {
+        grid.style.display = 'grid';
+        if (empty) empty.style.display = 'none';
+        for (var i = 0; i < featured.length; i += 1) {
+          var c = featured[i];
+          var card = document.createElement('div'); card.className = 'city-card';
+          var name = document.createElement('div'); name.className = 'city-name'; name.textContent = c.name || '\u2014';
+          card.appendChild(name);
+          var role = document.createElement('div'); role.className = 'city-role'; role.textContent = c.roleTag || 'city';
+          card.appendChild(role);
+          var pop = document.createElement('div'); pop.className = 'city-pop'; pop.textContent = 'Pop ' + (c.population === null || c.population === undefined ? '\u2014' : c.population);
+          card.appendChild(pop);
+          var build = document.createElement('div'); build.className = 'city-build'; build.textContent = (c.buildName || pretty(c.buildKey, 'building_')) + (c.buildTurnsLeft ? ' \u00B7 ' + c.buildTurnsLeft + 't' : '');
+          card.appendChild(build);
+          var bar = document.createElement('div'); bar.className = 'city-bar';
+          var fill = document.createElement('div'); fill.className = 'city-bar-fill'; fill.style.width = Math.max(0, Math.min(100, Number(c.buildProgressPct) || 0)) + '%';
+          bar.appendChild(fill); card.appendChild(bar);
+          var stats = document.createElement('div'); stats.className = 'city-stats';
+          stats.innerHTML = '<span>F+' + (c.foodNet || 0) + '</span><span>H+' + (c.hammersNet || 0) + '</span><span>C+' + (c.commerceNet || 0) + '</span>';
+          card.appendChild(stats);
+          var delta = document.createElement('div'); delta.className = 'city-delta ' + ((c.happyDelta || 0) >= 0 ? 'pos' : 'neg');
+          delta.textContent = 'Happy ' + (c.happyDelta >= 0 ? '+' : '') + (c.happyDelta || 0) + ' \u00B7 Health ' + (c.healthDelta >= 0 ? '+' : '') + (c.healthDelta || 0) + (c.whipAngerTurns ? ' \u00B7 whip ' + c.whipAngerTurns + 't' : '');
+          card.appendChild(delta);
+          grid.appendChild(card);
+        }
+      }
+    }
+  }
+
+  /* ---------------- GP & Wonders slide ---------------- */
+
+  function renderGP(snapshot, payload) {
+    var gpw = snapshot.greatPeopleAndWonders || {};
+    var cands = gpw.gpCandidates || [];
+    var container = byId('gp-candidates');
+    if (container) {
+      while (container.firstChild) container.removeChild(container.firstChild);
+      var shown = cands.slice(0, 2);
+      for (var i = 0; i < shown.length; i += 1) {
+        var g = shown[i];
+        var card = document.createElement('div'); card.className = 'gp-card';
+        var head = document.createElement('div');
+        var city = document.createElement('span'); city.className = 'gp-city'; city.textContent = g.cityName || '\u2014';
+        head.appendChild(city);
+        var turns = document.createElement('span'); turns.className = 'gp-turns'; turns.textContent = (g.turnsLeft === null || g.turnsLeft === undefined ? '\u2014' : g.turnsLeft) + ' turns';
+        head.appendChild(turns);
+        card.appendChild(head);
+        var odds = document.createElement('div'); odds.className = 'gp-odds';
+        var total = 0;
+        var oddsList = g.odds || [];
+        for (var o = 0; o < oddsList.length; o += 1) total += Number(oddsList[o].pct) || 0;
+        for (var o = 0; o < oddsList.length; o += 1) {
+          var odd = document.createElement('span'); odd.className = 'gp-odd';
+          odd.textContent = pretty(oddsList[o].unitKey || oddsList[o].unitName, 'unit_') + ' ' + (oddsList[o].pct || 0) + '%';
+          odds.appendChild(odd);
+        }
+        card.appendChild(odds);
+        var bar = document.createElement('div'); bar.className = 'gp-bar';
+        var fill = document.createElement('div'); fill.className = 'gp-bar-fill';
+        fill.style.width = Math.min(100, total || 0) + '%';
+        bar.appendChild(fill); card.appendChild(bar);
+        container.appendChild(card);
+      }
+      if (shown.length === 0) {
+        var empty = document.createElement('div'); empty.style.color = '#9AA7BC'; empty.style.padding = '8px'; empty.textContent = 'No GP candidates.'; container.appendChild(empty);
+      }
+    }
+    var wip = byId('wip-list');
+    if (wip) {
+      while (wip.firstChild) wip.removeChild(wip.firstChild);
+      var list = gpw.wondersInProgress || [];
+      for (var i = 0; i < list.length; i += 1) {
+        var w = list[i];
+        var card = document.createElement('div'); card.className = 'wip-card';
+        var name = document.createElement('div'); name.className = 'wip-name'; name.textContent = w.wonderName || pretty(w.wonderKey, 'building_');
+        card.appendChild(name);
+        var meta = document.createElement('div'); meta.className = 'wip-meta';
+        meta.textContent = (w.cityName || '') + (w.turnsLeft ? ' \u00B7 ' + w.turnsLeft + ' turns' : '');
+        card.appendChild(meta);
+        wip.appendChild(card);
+      }
+      if (list.length === 0) {
+        var e = document.createElement('div'); e.style.color = '#9AA7BC'; e.style.fontSize = '13px'; e.textContent = 'None in progress.'; wip.appendChild(e);
+      }
+    }
+    var owned = byId('owned-wonders');
+    if (owned) {
+      while (owned.firstChild) owned.removeChild(owned.firstChild);
+      var ow = gpw.ownedWonders || [];
+      for (var i = 0; i < ow.length; i += 1) {
+        var chip = document.createElement('span'); chip.className = 'wonder-chip';
+        chip.textContent = pretty(ow[i], 'building_');
+        owned.appendChild(chip);
+      }
+      if (ow.length === 0) {
+        var e2 = document.createElement('span'); e2.className = 'wonder-chip'; e2.style.color = '#9AA7BC'; e2.style.borderColor = 'var(--divider)'; e2.textContent = '\u2014'; owned.appendChild(e2);
+      }
+    }
+  }
+
+  /* ---------------- Military slide ---------------- */
+
+  function renderMilitary(snapshot, payload) {
+    var mil = snapshot.military || {};
+    var units = byId('mil-units');
+    if (units) {
+      while (units.firstChild) units.removeChild(units.firstChild);
+      var top = mil.topUnits || [];
+      for (var i = 0; i < top.length; i += 1) {
+        var row = document.createElement('div'); row.className = 'mil-unit-row';
+        var nm = document.createElement('span'); nm.className = 'mil-unit-name'; nm.textContent = pretty(top[i].unitKey, 'unit_');
+        var ct = document.createElement('span'); ct.className = 'mil-unit-count'; ct.textContent = top[i].count;
+        row.appendChild(nm); row.appendChild(ct);
+        units.appendChild(row);
+      }
+      if (top.length === 0) {
+        var e = document.createElement('div'); e.style.color = '#9AA7BC'; e.style.fontSize = '13px'; e.textContent = '\u2014'; units.appendChild(e);
+      }
+    }
+    setText(byId('mil-upkeep'), mil.unitUpkeepGold);
+    var ratios = byId('mil-ratios');
+    if (ratios) {
+      while (ratios.firstChild) ratios.removeChild(ratios.firstChild);
+      var pr = mil.powerRatios || [];
+      for (var i = 0; i < pr.length; i += 1) {
+        var row = document.createElement('div'); row.className = 'mil-ratio-row';
+        var nm = document.createElement('span'); nm.className = 'mil-ratio-name'; nm.textContent = pretty(pr[i].leaderKey, 'leader_');
+        var v = document.createElement('span');
+        if (pr[i].hasIntel === false || pr[i].ratio === null || pr[i].ratio === undefined) {
+          v.className = 'mil-ratio-val none'; v.textContent = 'No Intel';
+        } else {
+          var ratio = Number(pr[i].ratio);
+          v.className = 'mil-ratio-val ' + (ratio >= 1 ? 'good' : 'bad');
+          v.textContent = ratio.toFixed(2) + 'x';
+        }
+        row.appendChild(nm); row.appendChild(v);
+        ratios.appendChild(row);
+      }
+      if (pr.length === 0) {
+        var e2 = document.createElement('div'); e2.style.color = '#9AA7BC'; e2.style.fontSize = '13px'; e2.textContent = '\u2014'; ratios.appendChild(e2);
+      }
+    }
+    var ggFill = byId('gg-fill');
+    var cur = Number(mil.greatGeneralXpCurrent) || 0;
+    var tgt = Number(mil.greatGeneralXpTarget) || 0;
+    if (ggFill) ggFill.style.width = (tgt > 0 ? Math.min(100, (cur / tgt) * 100) : 0) + '%';
+    setText(byId('gg-text'), cur + ' / ' + (tgt || '\u2014') + ' XP');
+    setText(byId('ww-level'), mil.warWearinessLevel);
+    var ledger = byId('war-ledger');
+    if (ledger) {
+      if (mil.isAtWar) {
+        ledger.textContent = 'At war \u2014 power ratios above' + (mil.warWearinessLevel ? ' \u00B7 WW ' + mil.warWearinessLevel : '');
+      } else {
+        ledger.textContent = 'No active war';
+      }
+    }
+  }
+
+  /* ---------------- Slide engine ---------------- */
+
+  function buildSlideOrder(payload) {
+    var order = [0,1,2,3,4,5];
+    var snapshot = payload && payload.snapshot;
+    var mil = snapshot && snapshot.military;
+    if (mil && mil.isAtWar) {
+      // double weight for military slide (index 5)
+      order = [0,1,2,3,4,5,5];
+    }
+    return order;
+  }
+
+  function showSlide(idx) {
+    for (var i = 0; i < SLIDE_IDS.length; i += 1) {
+      var el = byId(SLIDE_IDS[i]);
+      if (!el) continue;
+      el.classList.toggle('active', i === idx);
+    }
+    if (nodes.slideDots) {
+      var dots = nodes.slideDots.querySelectorAll('.dot');
+      for (var d = 0; d < dots.length; d += 1) dots[d].classList.toggle('active', d === idx);
+    }
+    if (nodes.stageLabel) nodes.stageLabel.textContent = 'SLIDE ' + String(idx + 1).padStart(2, '0') + ' / 06';
+    state.slideIndex = idx;
+  }
+
+  function applySlidePinning() {
+    if (state.pinnedSlide) {
+      showSlide(state.pinnedSlide - 1);
+      stopRotation();
+      if (nodes.progressFill) { nodes.progressFill.style.transition = 'none'; nodes.progressFill.style.transform = 'scaleX(1)'; }
+      return;
+    }
+    if (state.pauseRotation) {
+      stopRotation();
+      if (nodes.progressFill) nodes.progressFill.style.transform = 'scaleX(1)';
+      return;
+    }
+    startRotation();
+  }
+
+  function startRotation() {
+    stopRotation();
+    state.slideOrder = state.payload ? buildSlideOrder(state.payload) : [0,1,2,3,4,5];
+    // find current position in order
+    var pos = state.slideOrder.indexOf(state.slideIndex);
+    if (pos < 0) pos = 0;
+    state.progressStart = Date.now();
+    animateProgress();
+    state.slideTimer = setInterval(function () {
+      pos = (pos + 1) % state.slideOrder.length;
+      showSlide(state.slideOrder[pos]);
+      state.progressStart = Date.now();
+      animateProgress();
+    }, SLIDE_DURATION);
+  }
+
+  function stopRotation() {
+    if (state.slideTimer) { clearInterval(state.slideTimer); state.slideTimer = null; }
+    if (state.progressTimer) { clearInterval(state.progressTimer); state.progressTimer = null; }
+  }
+
+  function animateProgress() {
+    if (state.progressTimer) clearInterval(state.progressTimer);
+    if (!nodes.progressFill) return;
+    nodes.progressFill.style.transition = 'none';
+    nodes.progressFill.style.transform = 'scaleX(0)';
+    void (nodes.progressFill && nodes.progressFill.offsetWidth);
+    nodes.progressFill.style.transition = 'transform ' + SLIDE_DURATION + 'ms linear';
+    nodes.progressFill.style.transform = 'scaleX(1)';
+  }
+
+  /* ---------------- Render all ---------------- */
 
   function render(payload) {
     state.payload = payload;
@@ -327,60 +675,49 @@
       renderIdentity(payload.snapshot, payload);
       renderCivics(payload.snapshot, payload);
       renderReligion(payload.snapshot, payload);
+      renderEconomy(payload.snapshot, payload);
+      renderDiplomacy(payload.snapshot, payload);
+      renderDemographics(payload.snapshot, payload);
+      renderCities(payload.snapshot, payload);
+      renderGP(payload.snapshot, payload);
+      renderMilitary(payload.snapshot, payload);
     }
     renderGoals(payload);
     renderChyron(payload);
-    if (nodes.progressFill) nodes.progressFill.style.transform = 'scaleX(0)';
-    setText(nodes.stageLabel, 'SLIDE 01 / 06');
+    // update slide order if war state changed
+    var newOrder = buildSlideOrder(payload);
+    if (JSON.stringify(newOrder) !== JSON.stringify(state.slideOrder)) {
+      state.slideOrder = newOrder;
+      if (!state.pinnedSlide && !state.pauseRotation) startRotation();
+    }
+    if (!state.pinnedSlide && !state.pauseRotation && !state.slideTimer) startRotation();
   }
 
   function handle(raw) {
     var payload;
     try { payload = JSON.parse(raw); } catch (error) { return; }
-    if (payload.type === 'waiting') {
-      setStatus('waiting', 'no data yet');
-      renderGoals({ goals: null });
-      return;
-    }
+    if (payload.type === 'waiting') { setStatus('waiting', 'no data yet'); renderGoals({ goals: null }); return; }
     if (payload.type !== 'snapshot') return;
     render(payload);
     setStatus('online', 'live');
   }
 
-  function scheduleReconnect() {
-    setTimeout(connect, state.reconnectMs);
-    state.reconnectMs = Math.min(10000, state.reconnectMs * 2);
-  }
+  function scheduleReconnect() { setTimeout(connect, state.reconnectMs); state.reconnectMs = Math.min(10000, state.reconnectMs * 2); }
 
   function connect() {
     var scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     var socket;
-    try {
-      socket = new WebSocket(scheme + '//' + window.location.host + '/ws');
-    } catch (error) {
-      scheduleReconnect();
-      return;
-    }
+    try { socket = new WebSocket(scheme + '//' + window.location.host + '/ws'); } catch (error) { scheduleReconnect(); return; }
     state.socket = socket;
-    // If a handshake never completes, force a reconnect instead of hanging
-    // forever in the "connecting" state.
-    state.connectTimer = setTimeout(function () {
-      if (socket.readyState === WebSocket.CONNECTING) socket.close();
-    }, 8000);
-    socket.onopen = function () {
-      clearTimeout(state.connectTimer);
-      state.reconnectMs = 1000;
-      setStatus('online', 'live');
-    };
+    state.connectTimer = setTimeout(function () { if (socket.readyState === WebSocket.CONNECTING) socket.close(); }, 8000);
+    socket.onopen = function () { clearTimeout(state.connectTimer); state.reconnectMs = 1000; setStatus('online', 'live'); };
     socket.onmessage = function (event) { handle(event.data); };
-    socket.onclose = function () {
-      clearTimeout(state.connectTimer);
-      setStatus('offline', 'reconnecting');
-      scheduleReconnect();
-    };
-    socket.onerror = function () { /* onclose performs the reconnect */ };
+    socket.onclose = function () { clearTimeout(state.connectTimer); setStatus('offline', 'reconnecting'); scheduleReconnect(); };
+    socket.onerror = function () { };
   }
 
   setStatus('offline', 'connecting');
   connect();
+  // initial slide
+  showSlide(0);
 })();
