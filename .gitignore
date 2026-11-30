@@ -1,0 +1,6 @@
+cat << 'EOF' > .gitignore
+.env
+node_modules/
+*.log
+.DS_Store
+EOF
