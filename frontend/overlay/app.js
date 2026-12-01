@@ -261,7 +261,7 @@
       }
     }
     var oneSet = nodes.chyronTrack.scrollWidth / COPIES;
-    if (oneSet > 0) nodes.chyronTrack.style.animationDuration = Math.max(18, oneSet / 50).toFixed(2) + 's';
+    if (oneSet > 0) nodes.chyronTrack.style.animationDuration = Math.max(18, oneSet / 35).toFixed(2) + 's';
     // Keep the running animation phase so new text flows in from the
     // right edge instead of popping in mid-track.
   }

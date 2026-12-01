@@ -2378,6 +2378,225 @@ def _on_great_person_born(argsList):
 
 
 # ---------------------------------------------------------------------------
+# Extra event hooks (turn-start / major game events) -> chronicle buffer
+# ---------------------------------------------------------------------------
+
+def _on_city_built(argsList):
+    try:
+        city = argsList[0]
+        name = u""
+        try:
+            name = _unicode_type(city.getName())
+        except:
+            name = u""
+        owner = -1
+        try:
+            owner = int(city.getOwner())
+        except:
+            owner = -1
+        active_id = _active_player_id()
+        if active_id < 0 or owner != active_id:
+            return
+        _CHRONICLE_BUFFER.append({"type": "cityBuilt", "headline": u"Founded %s" % (name,), "isPlayerInvolved": True})
+    except:
+        _log("cityBuilt hook failed: %s" % _exc_text())
+
+
+def _on_city_acquired(argsList):
+    try:
+        city = argsList[0]
+        name = u""
+        try:
+            name = _unicode_type(city.getName())
+        except:
+            name = u""
+        new_owner = -1
+        try:
+            if len(argsList) > 2:
+                new_owner = int(argsList[2])
+            else:
+                new_owner = int(city.getOwner())
+        except:
+            new_owner = int(city.getOwner())
+        active_id = _active_player_id()
+        if active_id < 0 or new_owner != active_id:
+            return
+        _CHRONICLE_BUFFER.append({"type": "cityAcquired", "headline": u"Acquired %s" % (name,), "isPlayerInvolved": True})
+    except:
+        _log("cityAcquired hook failed: %s" % _exc_text())
+
+
+def _on_city_razed(argsList):
+    try:
+        city = argsList[0]
+        name = u""
+        try:
+            name = _unicode_type(city.getName())
+        except:
+            name = u""
+        _CHRONICLE_BUFFER.append({"type": "cityRazed", "headline": u"Razed %s" % (name,), "isPlayerInvolved": True})
+    except:
+        _log("cityRazed hook failed: %s" % _exc_text())
+
+
+def _on_golden_age(argsList):
+    try:
+        iPlayer = int(argsList[0])
+        active_id = _active_player_id()
+        if active_id < 0 or iPlayer != active_id:
+            return
+        _CHRONICLE_BUFFER.append({"type": "goldenAge", "headline": u"Golden Age begins", "isPlayerInvolved": True})
+    except:
+        _log("goldenAge hook failed: %s" % _exc_text())
+
+
+def _on_end_golden_age(argsList):
+    try:
+        iPlayer = int(argsList[0])
+        active_id = _active_player_id()
+        if active_id < 0 or iPlayer != active_id:
+            return
+        _CHRONICLE_BUFFER.append({"type": "goldenAgeEnd", "headline": u"Golden Age ends", "isPlayerInvolved": True})
+    except:
+        _log("endGoldenAge hook failed: %s" % _exc_text())
+
+
+def _on_religion_founded(argsList):
+    try:
+        iReligion, iFounder = argsList[0], argsList[1]
+        active_id = _active_player_id()
+        if active_id < 0 or int(iFounder) != active_id:
+            return
+        rname = u""
+        try:
+            rname = u""
+        except:
+            rname = u""
+        try:
+            rname = _unicode_type(gc.getReligionInfo(int(iReligion)).getDescription())
+        except:
+            rname = u""
+        _CHRONICLE_BUFFER.append({"type": "religionFounded", "headline": u"Founded %s" % (rname,), "isPlayerInvolved": True})
+    except:
+        _log("religionFounded hook failed: %s" % _exc_text())
+
+
+def _on_religion_spread(argsList):
+    try:
+        iReligion, iCity = argsList[0], argsList[1]
+        city = None
+        try:
+            city = gc.getGame().getCity(iCity)
+        except:
+            city = None
+        owner = -1
+        try:
+            if city is not None:
+                owner = int(city.getOwner())
+            else:
+                owner = -1
+        except:
+            owner = -1
+        active_id = _active_player_id()
+        if active_id < 0 or owner != active_id:
+            return
+        rname = u""
+        try:
+            rname = _unicode_type(gc.getReligionInfo(int(iReligion)).getDescription())
+        except:
+            rname = u""
+        cname = u""
+        try:
+            if city is not None:
+                cname = _unicode_type(city.getName())
+            else:
+                cname = u""
+        except:
+            cname = u""
+        _CHRONICLE_BUFFER.append({"type": "religionSpread", "headline": u"%s spread to %s" % (rname, cname), "isPlayerInvolved": True})
+    except:
+        _log("religionSpread hook failed: %s" % _exc_text())
+
+
+def _on_corporation_founded(argsList):
+    try:
+        iCorporation, iFounder = argsList[0], argsList[1]
+        active_id = _active_player_id()
+        if active_id < 0 or int(iFounder) != active_id:
+            return
+        cname = u""
+        try:
+            cname = _unicode_type(gc.getCorporationInfo(int(iCorporation)).getDescription())
+        except:
+            cname = u""
+        _CHRONICLE_BUFFER.append({"type": "corporationFounded", "headline": u"Founded %s" % (cname,), "isPlayerInvolved": True})
+    except:
+        _log("corporationFounded hook failed: %s" % _exc_text())
+
+
+def _on_unit_promoted(argsList):
+    try:
+        pUnit = argsList[0]
+        if len(argsList) > 1:
+            iPromotion = argsList[1]
+        else:
+            iPromotion = -1
+        owner = -1
+        try:
+            owner = int(pUnit.getOwner())
+        except:
+            owner = -1
+        active_id = _active_player_id()
+        if active_id < 0 or owner != active_id:
+            return
+        uname = u""
+        try:
+            uname = _description(gc.getUnitInfo(pUnit.getUnitType()))
+        except:
+            uname = u""
+        pname = u""
+        try:
+            pname = _description(gc.getPromotionInfo(iPromotion))
+        except:
+            pname = u""
+        _CHRONICLE_BUFFER.append({"type": "unitPromoted", "headline": u"%s promoted (%s)" % (uname, pname), "isPlayerInvolved": True})
+    except:
+        _log("unitPromoted hook failed: %s" % _exc_text())
+
+
+def _on_unit_upgraded(argsList):
+    try:
+        pOldUnit = argsList[0]
+        if len(argsList) > 1:
+            pNewUnit = argsList[1]
+        else:
+            pNewUnit = None
+        owner = -1
+        try:
+            owner = int(pOldUnit.getOwner())
+        except:
+            owner = -1
+        active_id = _active_player_id()
+        if active_id < 0 or owner != active_id:
+            return
+        oname = u""
+        try:
+            oname = _description(gc.getUnitInfo(pOldUnit.getUnitType()))
+        except:
+            oname = u""
+        nname = u""
+        try:
+            if pNewUnit is not None:
+                nname = _description(gc.getUnitInfo(pNewUnit.getUnitType()))
+            else:
+                nname = u""
+        except:
+            nname = u""
+        _CHRONICLE_BUFFER.append({"type": "unitUpgraded", "headline": u"%s upgraded to %s" % (oname, nname), "isPlayerInvolved": True})
+    except:
+        _log("unitUpgraded hook failed: %s" % _exc_text())
+
+# ---------------------------------------------------------------------------
 # BUG event handlers (registered from init())
 # ---------------------------------------------------------------------------
 def _event_manager():
@@ -2470,6 +2689,22 @@ def init():
             manager.addEventHandler("greatPersonBorn", _on_great_person_born)
         except:
             pass
+        for _ev, _handler in (
+            ("cityBuilt", _on_city_built),
+            ("cityAcquired", _on_city_acquired),
+            ("cityRazed", _on_city_razed),
+            ("goldenAge", _on_golden_age),
+            ("endGoldenAge", _on_end_golden_age),
+            ("religionFounded", _on_religion_founded),
+            ("religionSpread", _on_religion_spread),
+            ("corporationFounded", _on_corporation_founded),
+            ("unitPromoted", _on_unit_promoted),
+            ("unitUpgraded", _on_unit_upgraded),
+        ):
+            try:
+                manager.addEventHandler(_ev, _handler)
+            except:
+                pass
         _log("registered (Ctrl+Shift+I forces a snapshot)")
     except:
         _log("init failed: %s" % _exc_text())
