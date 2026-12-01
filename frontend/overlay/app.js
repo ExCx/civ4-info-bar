@@ -334,29 +334,27 @@
       else if (r.isPlottingWar) cls += ' plotting';
       else if (r.isNeighbor) cls += ' neighbor';
       card.className = cls;
-      var head = document.createElement('div'); head.className = 'rival-head';
       var img = document.createElement('img'); img.className = 'rival-portrait'; img.alt = '';
-      img.width = 30; img.height = 30;
       setImage(img, assetUrl(payload, r.leaderKey, 'leader'));
-      head.appendChild(img);
-      var nameWrap = document.createElement('div'); nameWrap.style.minWidth = '0'; nameWrap.style.flex = '1';
+      card.appendChild(img);
+      var body = document.createElement('div'); body.className = 'rival-body';
       var nm = document.createElement('div'); nm.className = 'rival-name'; nm.textContent = r.leaderName || '\u2014';
       var cv = document.createElement('div'); cv.className = 'rival-civ'; cv.textContent = pretty(r.civKey, 'civ_');
-      nameWrap.appendChild(nm); nameWrap.appendChild(cv);
-      head.appendChild(nameWrap);
-      card.appendChild(head);
+      body.appendChild(nm); body.appendChild(cv);
       var meta = document.createElement('div'); meta.className = 'rival-meta';
-      var rank = document.createElement('span'); rank.textContent = r.scoreRank ? 'Rank #' + r.scoreRank : '';
+      var score = document.createElement('span'); score.textContent = 'Score ' + (r.score === null || r.score === undefined ? '\u2014' : r.score);
+      var rank = document.createElement('span'); rank.textContent = r.scoreRank ? ' (#' + r.scoreRank + ')' : '';
       var att = document.createElement('span'); att.className = 'rival-attitude ' + (r.attitude || ''); att.textContent = r.attitude || '\u2014';
-      meta.appendChild(rank); meta.appendChild(att);
-      card.appendChild(meta);
+      meta.appendChild(score); meta.appendChild(rank); meta.appendChild(att);
+      body.appendChild(meta);
       var badges = document.createElement('div'); badges.className = 'rival-badges';
       if (r.isAtWar) { var b = document.createElement('span'); b.className = 'rival-badge'; b.textContent = 'AT WAR'; b.style.color = 'var(--alert)'; badges.appendChild(b); }
       if (r.isPlottingWar) { var b2 = document.createElement('span'); b2.className = 'rival-badge'; b2.textContent = 'PLOTTING'; b2.style.color = 'var(--alert)'; badges.appendChild(b2); }
       if (r.isNeighbor) { var b3 = document.createElement('span'); b3.className = 'rival-badge'; b3.textContent = 'NEIGHBOR'; badges.appendChild(b3); }
       if (r.vassalOfPlayerId !== null && r.vassalOfPlayerId !== undefined) { var b4 = document.createElement('span'); b4.className = 'rival-badge'; b4.textContent = 'VASSAL'; badges.appendChild(b4); }
       if (r.worstEnemyLeaderKey) { var b5 = document.createElement('span'); b5.className = 'rival-badge'; b5.textContent = 'WE: ' + pretty(r.worstEnemyLeaderKey, 'leader_'); badges.appendChild(b5); }
-      card.appendChild(badges);
+      body.appendChild(badges);
+      card.appendChild(body);
       grid.appendChild(card);
     }
     if (shown.length === 0) {
@@ -470,7 +468,7 @@
           card.appendChild(pop);
           var build = document.createElement('div'); build.className = 'city-build';
           var bt = (c.buildTurnsLeft && c.buildTurnsLeft < 1000) ? c.buildTurnsLeft : null;
-          build.textContent = (c.buildName || pretty(c.buildKey, 'building_')) + (bt ? ' \u00B7 ' + bt + 't' : '');
+          build.textContent = (c.buildName || pretty(c.buildKey, 'building_')) + (bt ? ' \u00B7 ' + bt + ' turns' : '');
           card.appendChild(build);
           var bar = document.createElement('div'); bar.className = 'city-bar';
           var fill = document.createElement('div'); fill.className = 'city-bar-fill'; fill.style.transform = 'scaleX(' + (Math.max(0, Math.min(100, Number(c.buildProgressPct) || 0)) / 100) + ')'; fill.style.transformOrigin = 'left center';

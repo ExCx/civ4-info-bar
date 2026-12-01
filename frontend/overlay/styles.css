@@ -523,7 +523,8 @@ html, body {
 .chip { padding: 2px 6px; border: 1px solid var(--divider); border-radius: 3px; background: #101823; font-size: 12px; color: var(--text); white-space: nowrap; }
 
 .rival-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 6px; height: 140px; }
-.rival-card { padding: 6px 8px; border: 1px solid var(--divider); border-left: 3px solid var(--muted); border-radius: 4px; background: #101823; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+.rival-card { padding: 4px 6px; border: 1px solid var(--divider); border-left: 3px solid var(--muted); border-radius: 4px; background: #101823; display: flex; flex-direction: row; gap: 6px; min-width: 0; overflow: hidden; align-items: stretch; }
+.rival-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .rival-card.war { border-left-color: var(--alert); }
 .rival-card.plotting { border-left-color: var(--alert); }
 .rival-card.neighbor { border-left-color: var(--science); }
@@ -552,16 +553,16 @@ html, body {
 .spark { flex: 1 1 auto; height: 28px; background: #101823; border: 1px solid var(--divider); border-radius: 3px; }
 
 .city-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; height: 140px; }
-.city-card { padding: 6px 8px; border: 1px solid var(--divider); border-radius: 4px; background: #101823; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+.city-card { padding: 6px 8px; border: 1px solid var(--divider); border-radius: 4px; background: #101823; display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow: hidden; }
 .city-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .city-role { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
 .city-pop { font-size: 12px; color: var(--science); }
 .city-build { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .city-bar { height: 6px; background: #1D2636; border-radius: 3px; overflow: hidden; margin: 2px 0; }
 .city-bar-fill { height: 100%; width: 100%; background: var(--gold); border-radius: 3px; transform: scaleX(0); transform-origin: left center; transition: transform 400ms ease; }
-.city-stats { display: flex; gap: 6px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+.city-stats { display: flex; gap: 8px; font-size: 13px; color: var(--muted); flex-wrap: wrap; margin-top: 2px; }
 .city-stats span { white-space: nowrap; }
-.city-delta { font-size: 11px; }
+.city-delta { font-size: 13px; margin-top: 2px; }
 .city-delta.pos { color: var(--food); }
 .city-delta.neg { color: var(--alert); }
 .city-empty { font-size: 14px; color: var(--muted); padding: 20px; }

@@ -1535,6 +1535,12 @@ def _collect_cities():
                         info = gc.getProjectInfo(bp)
                         build_key = _slug(_type_of(info))
                         build_name = _description(info)
+                    else:
+                        bproc = int(c.getProductionProcess())
+                        if bproc >= 0:
+                            info = gc.getProcessInfo(bproc)
+                            build_key = _slug(_type_of(info))
+                            build_name = _description(info)
         except:
             pass
         try:
@@ -1824,19 +1830,26 @@ def _collect_military():
 
     unit_counts = {}
     try:
-        (u, it) = player.firstUnit(False)
-        while u is not None:
-            try:
-                ut = int(u.getUnitType())
-                info = gc.getUnitInfo(ut)
-                key = _slug(_type_of(info))
-                if key:
-                    unit_counts[key] = unit_counts.get(key, 0) + 1
-            except:
-                pass
-            (u, it) = player.nextUnit(it, False)
+        num_classes = int(gc.getNumUnitClassInfos())
     except:
-        pass
+        num_classes = 0
+    for uc in range(num_classes):
+        try:
+            count = int(player.getUnitClassCount(uc))
+        except:
+            count = 0
+        if count <= 0:
+            continue
+        try:
+            uclass = gc.getUnitClassInfo(uc)
+            default_unit = int(uclass.getDefaultUnit())
+            info = gc.getUnitInfo(default_unit)
+            key = _slug(_type_of(info))
+        except:
+            key = u""
+        if not key:
+            continue
+        unit_counts[key] = unit_counts.get(key, 0) + count
     top_units = []
     for key, count in sorted(unit_counts.items(), key=lambda kv: kv[1], reverse=True)[:6]:
         top_units.append({"unitKey": key, "count": count})
