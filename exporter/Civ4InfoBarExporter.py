@@ -762,6 +762,7 @@ def _collect_golden_age():
 
 # Phase 3 module-level state (minimal, bounded; not turn history/sparklines).
 _KNOWN_TECHS = []
+_PREV_WORST_ENEMY = {}
 _RECENT_TECHS = []
 _KNOWN_PERSISTED = False
 _PREV_RESEARCH = None
@@ -1401,9 +1402,25 @@ def _collect_diplomacy():
         except:
             we_key = None
         r["worstEnemyLeaderKey"] = we_key
-        # remove helper key
         if "_other" in r:
             del r["_other"]
+
+    # Detect worst-enemy changes and buffer chronicle events.
+    global _PREV_WORST_ENEMY
+    for r in rivals:
+        pid = r.get("playerId")
+        we = r.get("worstEnemyLeaderKey")
+        prev = _PREV_WORST_ENEMY.get(pid)
+        if prev is not None and prev != we and we is not None:
+            we_name = None
+            for r2 in rivals:
+                if r2.get("leaderKey") == we:
+                    we_name = r2.get("leaderName")
+                    break
+            enemy_name = r.get("leaderName")
+            headline = u"%s's worst enemy is %s" % (enemy_name or u"?", we_name or u"?")
+            _CHRONICLE_BUFFER.append({"type": "worstEnemy", "headline": headline, "isPlayerInvolved": False})
+        _PREV_WORST_ENEMY[pid] = we
 
     def _priority(r):
         return (
@@ -2596,6 +2613,293 @@ def _on_unit_upgraded(argsList):
     except:
         _log("unitUpgraded hook failed: %s" % _exc_text())
 
+
+def _on_city_growth(argsList):
+    try:
+        city = argsList[0]
+        if len(argsList) > 1:
+            iPlayer = int(argsList[1])
+        else:
+            iPlayer = -1
+        active_id = _active_player_id()
+        if active_id < 0 or iPlayer != active_id:
+            return
+        cname = u""
+        try:
+            cname = _unicode_type(city.getName())
+        except:
+            cname = u""
+        pop = 0
+        try:
+            pop = int(city.getPopulation())
+        except:
+            pop = 0
+        _CHRONICLE_BUFFER.append({"type": "cityGrowth", "headline": u"%s has grown to size %d" % (cname, pop), "isPlayerInvolved": True})
+    except:
+        _log("cityGrowth hook failed: %s" % _exc_text())
+
+
+def _on_culture_expansion(argsList):
+    try:
+        city = argsList[0]
+        if len(argsList) > 1:
+            iPlayer = int(argsList[1])
+        else:
+            iPlayer = -1
+        active_id = _active_player_id()
+        if active_id < 0 or iPlayer != active_id:
+            return
+        cname = u""
+        try:
+            cname = _unicode_type(city.getName())
+        except:
+            cname = u""
+        _CHRONICLE_BUFFER.append({"type": "cultureExpansion", "headline": u"Borders expanded in %s" % (cname,), "isPlayerInvolved": True})
+    except:
+        _log("cultureExpansion hook failed: %s" % _exc_text())
+
+
+def _on_first_contact(argsList):
+    try:
+        if len(argsList) > 0:
+            iTeam = int(argsList[0])
+        else:
+            iTeam = -1
+        if len(argsList) > 1:
+            iHasMetTeam = int(argsList[1])
+        else:
+            iHasMetTeam = -1
+        active_id = _active_player_id()
+        if active_id < 0:
+            return
+        try:
+            my_team = int(gc.getPlayer(active_id).getTeam())
+        except:
+            return
+        if iTeam != my_team and iHasMetTeam != my_team:
+            return
+        # Resolve leader name of the met team.
+        leader_name = u"new civilization"
+        try:
+            for pid in range(gc.getMAX_PLAYERS()):
+                p = gc.getPlayer(pid)
+                if p is None:
+                    continue
+                if int(p.getTeam()) == iTeam and p.isAlive():
+                    leader_name = _description(gc.getLeaderHeadInfo(p.getLeaderType()))
+                    break
+        except:
+            pass
+        _CHRONICLE_BUFFER.append({"type": "firstContact", "headline": u"Met %s" % (leader_name,), "isPlayerInvolved": True})
+    except:
+        _log("firstContact hook failed: %s" % _exc_text())
+
+
+def _on_goody_received(argsList):
+    try:
+        if len(argsList) > 0:
+            iPlayer = int(argsList[0])
+        else:
+            iPlayer = -1
+        active_id = _active_player_id()
+        if active_id < 0 or iPlayer != active_id:
+            return
+        _CHRONICLE_BUFFER.append({"type": "goodyReceived", "headline": u"Received a tribal village reward", "isPlayerInvolved": True})
+    except:
+        _log("goodyReceived hook failed: %s" % _exc_text())
+
+
+def _on_improvement_built(argsList):
+    try:
+        if len(argsList) > 0:
+            iImprovement = int(argsList[0])
+        else:
+            iImprovement = -1
+        if len(argsList) > 1:
+            iX = int(argsList[1])
+        else:
+            iX = -1
+        if len(argsList) > 2:
+            iY = int(argsList[2])
+        else:
+            iY = -1
+        if len(argsList) > 3:
+            iPlayer = int(argsList[3])
+        else:
+            iPlayer = -1
+        active_id = _active_player_id()
+        if active_id < 0 or iPlayer != active_id:
+            return
+        iname = u""
+        try:
+            iname = _description(gc.getImprovementInfo(iImprovement))
+        except:
+            iname = u""
+        _CHRONICLE_BUFFER.append({"type": "improvementBuilt", "headline": u"Built %s" % (iname,), "isPlayerInvolved": True})
+    except:
+        _log("improvementBuilt hook failed: %s" % _exc_text())
+
+
+def _on_project_built(argsList):
+    try:
+        city = argsList[0]
+        if len(argsList) > 1:
+            iProject = int(argsList[1])
+        else:
+            iProject = -1
+        iPlayer = -1
+        try:
+            iPlayer = int(city.getOwner())
+        except:
+            iPlayer = -1
+        active_id = _active_player_id()
+        if active_id < 0 or iPlayer != active_id:
+            return
+        pname = u""
+        try:
+            pname = _description(gc.getProjectInfo(iProject))
+        except:
+            pname = u""
+        _CHRONICLE_BUFFER.append({"type": "projectBuilt", "headline": u"Completed %s" % (pname,), "isPlayerInvolved": True})
+    except:
+        _log("projectBuilt hook failed: %s" % _exc_text())
+
+
+def _on_vassal_state(argsList):
+    try:
+        if len(argsList) > 0:
+            iMaster = int(argsList[0])
+        else:
+            iMaster = -1
+        if len(argsList) > 1:
+            iVassal = int(argsList[1])
+        else:
+            iVassal = -1
+        if len(argsList) > 2:
+            bVassal = bool(argsList[2])
+        else:
+            bVassal = True
+        active_id = _active_player_id()
+        if active_id < 0:
+            return
+        # Only log if we are involved.
+        if iMaster != active_id and iVassal != active_id:
+            return
+        vname = u"vassal"
+        mname = u"master"
+        try:
+            if iVassal >= 0:
+                vname = _description(gc.getLeaderHeadInfo(gc.getPlayer(iVassal).getLeaderType()))
+        except:
+            pass
+        try:
+            if iMaster >= 0:
+                mname = _description(gc.getLeaderHeadInfo(gc.getPlayer(iMaster).getLeaderType()))
+        except:
+            pass
+        if bVassal:
+            _CHRONICLE_BUFFER.append({"type": "vassalState", "headline": u"%s becomes vassal of %s" % (vname, mname), "isPlayerInvolved": True})
+        else:
+            _CHRONICLE_BUFFER.append({"type": "vassalState", "headline": u"%s freed from %s" % (vname, mname), "isPlayerInvolved": True})
+    except:
+        _log("vassalState hook failed: %s" % _exc_text())
+
+
+def _on_player_change_state_religion(argsList):
+    try:
+        if len(argsList) > 0:
+            iPlayer = int(argsList[0])
+        else:
+            iPlayer = -1
+        if len(argsList) > 1:
+            iNewReligion = int(argsList[1])
+        else:
+            iNewReligion = -1
+        active_id = _active_player_id()
+        if active_id < 0 or iPlayer != active_id:
+            return
+        rname = u""
+        try:
+            rname = _unicode_type(gc.getReligionInfo(iNewReligion).getDescription())
+        except:
+            rname = u""
+        _CHRONICLE_BUFFER.append({"type": "stateReligion", "headline": u"State religion changed to %s" % (rname,), "isPlayerInvolved": True})
+    except:
+        _log("playerChangeStateReligion hook failed: %s" % _exc_text())
+
+
+def _on_unit_built(argsList):
+    try:
+        city = argsList[0]
+        if len(argsList) > 1:
+            unit = argsList[1]
+        else:
+            unit = None
+        if unit is None:
+            return
+        owner = -1
+        try:
+            owner = int(unit.getOwner())
+        except:
+            owner = -1
+        active_id = _active_player_id()
+        if active_id < 0 or owner != active_id:
+            return
+        # Only log special units: slaves, heroes, etc.
+        uname = u""
+        try:
+            uname = _description(gc.getUnitInfo(unit.getUnitType()))
+        except:
+            uname = u""
+        low = uname.lower()
+        if "slave" in low or "hero" in low:
+            _CHRONICLE_BUFFER.append({"type": "unitBuilt", "headline": u"Built %s" % (uname,), "isPlayerInvolved": True})
+    except:
+        _log("unitBuilt hook failed: %s" % _exc_text())
+
+
+def _on_unit_killed(argsList):
+    try:
+        if len(argsList) > 0:
+            pUnit = argsList[0]
+        else:
+            pUnit = None
+        if len(argsList) > 1:
+            pKiller = argsList[1]
+        else:
+            pKiller = None
+        if pUnit is None:
+            return
+        owner = -1
+        try:
+            owner = int(pUnit.getOwner())
+        except:
+            owner = -1
+        killer_owner = -1
+        try:
+            if pKiller is not None:
+                killer_owner = int(pKiller.getOwner())
+            else:
+                killer_owner = -1
+        except:
+            killer_owner = -1
+        active_id = _active_player_id()
+        # Log if our unit was killed or we killed an enemy unit.
+        if active_id < 0:
+            return
+        if owner == active_id or killer_owner == active_id:
+            uname = u""
+            try:
+                uname = _description(gc.getUnitInfo(pUnit.getUnitType()))
+            except:
+                uname = u""
+            if owner == active_id:
+                _CHRONICLE_BUFFER.append({"type": "unitKilled", "headline": u"Lost %s" % (uname,), "isPlayerInvolved": True})
+            else:
+                _CHRONICLE_BUFFER.append({"type": "unitKilled", "headline": u"Killed %s" % (uname,), "isPlayerInvolved": True})
+    except:
+        _log("unitKilled hook failed: %s" % _exc_text())
+
 # ---------------------------------------------------------------------------
 # BUG event handlers (registered from init())
 # ---------------------------------------------------------------------------
@@ -2700,11 +3004,57 @@ def init():
             ("corporationFounded", _on_corporation_founded),
             ("unitPromoted", _on_unit_promoted),
             ("unitUpgraded", _on_unit_upgraded),
+            ("cityGrowth", _on_city_growth),
+            ("cultureExpansion", _on_culture_expansion),
+            ("firstContact", _on_first_contact),
+            ("goodyReceived", _on_goody_received),
+            ("improvementBuilt", _on_improvement_built),
+            ("projectBuilt", _on_project_built),
+            ("vassalState", _on_vassal_state),
+            ("playerChangeStateReligion", _on_player_change_state_religion),
+            ("unitBuilt", _on_unit_built),
+            ("unitKilled", _on_unit_killed),
         ):
             try:
                 manager.addEventHandler(_ev, _handler)
             except:
                 pass
+        # Monkey-patch CyInterface.addMessage to capture the in-game event log
+        # (city growth, wonders, random events, slave revolts, worst enemy, etc.).
+        try:
+            import CvPythonExtensions as _cpe
+            _iface = _cpe.CyInterface
+            _orig_add_message = _iface.addMessage
+            def _patched_add_message(self, *args, **kwargs):
+                try:
+                    if len(args) >= 4:
+                        _msg = args[3]
+                        _player = args[0]
+                        if _msg is not None:
+                            try:
+                                _text = _unicode_type(_msg)
+                            except:
+                                _text = u""
+                            if _text.strip():
+                                _aid = _active_player_id()
+                                if _aid < 0 or _player == _aid or _player == -1:
+                                    _CHRONICLE_BUFFER.append({
+                                        "type": "gameMessage",
+                                        "headline": _text,
+                                        "isPlayerInvolved": (_player == _aid),
+                                    })
+                except:
+                    pass
+                try:
+                    return _orig_add_message(self, *args, **kwargs)
+                except:
+                    try:
+                        return _orig_add_message(self, *args)
+                    except:
+                        return None
+            _iface.addMessage = _patched_add_message
+        except:
+            _log("addMessage patch failed: %s" % _exc_text())
         _log("registered (Ctrl+Shift+I forces a snapshot)")
     except:
         _log("init failed: %s" % _exc_text())
