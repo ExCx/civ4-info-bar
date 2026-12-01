@@ -3037,7 +3037,7 @@ def init():
                                 _text = u""
                             if _text.strip():
                                 _aid = _active_player_id()
-                                if _aid < 0 or _player == _aid or _player == -1:
+                                if _aid < 0 or _player == _aid or _player == -1 or _player is None:
                                     _CHRONICLE_BUFFER.append({
                                         "type": "gameMessage",
                                         "headline": _text,
@@ -3053,6 +3053,7 @@ def init():
                     except:
                         return None
             _iface.addMessage = _patched_add_message
+            _log("addMessage patched for event-log capture")
         except:
             _log("addMessage patch failed: %s" % _exc_text())
         _log("registered (Ctrl+Shift+I forces a snapshot)")

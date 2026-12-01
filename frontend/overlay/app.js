@@ -218,17 +218,54 @@
 
   /* ---------------- Chyron ---------------- */
 
+  var COLOR_TAG_MAP = {
+    'COLOR_RED': '#E63946', 'COLOR_BLUE': '#4DA6FF', 'COLOR_GREEN': '#6BCB77',
+    'COLOR_YELLOW': '#F4C430', 'COLOR_CYAN': '#38B2AC', 'COLOR_MAGENTA': '#C06C84',
+    'COLOR_ORANGE': '#E88D4F', 'COLOR_WHITE': '#F4E6C8', 'COLOR_TECH_TEXT': '#4DA6FF',
+    'COLOR_HIGHLIGHT_TEXT': '#F4C430', 'COLOR_UNIT_TEXT': '#E63946', 'COLOR_GOLD': '#F4C430',
+  };
+  var TYPE_COLOR_MAP = {
+    'techAcquired': '#4DA6FF', 'buildingBuilt': '#C8A253', 'projectBuilt': '#C8A253',
+    'combatResult': '#E63946', 'unitKilled': '#E63946', 'cityBuilt': '#6BCB77',
+    'cityAcquired': '#6BCB77', 'cityGrowth': '#6BCB77', 'religionFounded': '#C06C84',
+    'religionSpread': '#C06C84', 'stateReligion': '#C06C84', 'goldenAge': '#F4C430',
+    'goldenAgeEnd': '#9AA7BC', 'changeWar': '#E63946', 'worstEnemy': '#E88D4F',
+    'gameMessage': null,
+  };
+  function stripColorTags(str) {
+    return String(str)
+      .replace(/\[\/?COLOR[A-Z_]*\]/g, '')
+      .replace(/\[NEWLINE\]/g, ' ')
+      .replace(/\[PARAGRAPH\]/g, ' ')
+      .replace(/\[ICON_[A-Z_]+\]/g, '');
+  }
+  function colorFromTag(str) {
+    var m = String(str).match(/\[COLOR_[A-Z_]+\]/);
+    if (!m) return null;
+    var tag = m[0].slice(1, -1);
+    return COLOR_TAG_MAP[tag] || null;
+  }
+  function colorForType(type, rawText) {
+    var c = colorFromTag(rawText);
+    if (c) return c;
+    if (type && TYPE_COLOR_MAP[type]) return TYPE_COLOR_MAP[type];
+    return '#F4E6C8';
+  }
+
   function renderChyron(payload) {
     var goals = payload.goals || {};
     var manual = Array.isArray(goals.manualChyron) ? goals.manualChyron : [];
     var parts = [];
     if (manual.length > 0) {
-      for (var m = 0; m < manual.length; m += 1) if (manual[m]) parts.push({ text: String(manual[m]), highlight: true });
+      for (var m = 0; m < manual.length; m += 1) if (manual[m]) parts.push({ text: stripColorTags(String(manual[m])), highlight: true, color: '#F4C430' });
     } else {
       var chronicle = payload.chronicle || [];
       for (var i = 0; i < chronicle.length && i < 25; i += 1) {
         var e = chronicle[i];
-        if (e && e.headline) parts.push({ text: String(e.headline), highlight: Boolean(e.isCurrentTurn) });
+        if (e && e.headline) {
+          var raw = String(e.headline);
+          parts.push({ text: stripColorTags(raw), highlight: Boolean(e.isCurrentTurn), color: colorForType(e.type, raw) });
+        }
       }
     }
     if (parts.length === 0) {
@@ -237,15 +274,15 @@
       var ident = snap.identity || {};
       var tech = snap.tech || {};
       var cur = tech.current || {};
-      if (meta.turn !== undefined && meta.turn !== null) parts.push({ text: 'Turn ' + meta.turn + (meta.yearText ? ' \u00B7 ' + meta.yearText : ''), highlight: false });
-      if (ident.leaderName) parts.push({ text: ident.leaderName + (ident.civName ? ' \u00B7 ' + ident.civName : ''), highlight: false });
-      if (cur.techName || cur.techKey) parts.push({ text: 'Researching ' + (cur.techName || cur.techKey) + (cur.progressPct !== undefined ? ' \u00B7 ' + cur.progressPct + '%' : ''), highlight: false });
+      if (meta.turn !== undefined && meta.turn !== null) parts.push({ text: 'Turn ' + meta.turn + (meta.yearText ? ' \u00B7 ' + meta.yearText : ''), highlight: false, color: '#9AA7BC' });
+      if (ident.leaderName) parts.push({ text: ident.leaderName + (ident.civName ? ' \u00B7 ' + ident.civName : ''), highlight: false, color: '#F4E6C8' });
+      if (cur.techName || cur.techKey) parts.push({ text: 'Researching ' + (cur.techName || cur.techKey) + (cur.progressPct !== undefined ? ' \u00B7 ' + cur.progressPct + '%' : ''), highlight: false, color: '#4DA6FF' });
       var mil = snap.military || {};
-      if (mil.isAtWar) parts.push({ text: 'AT WAR', highlight: true });
+      if (mil.isAtWar) parts.push({ text: 'AT WAR', highlight: true, color: '#E63946' });
     }
     if (parts.length === 0) {
-      parts.push({ text: 'CIV IV INFO BAR \u00B7 LEFT ANCHOR ONLINE', highlight: false });
-      parts.push({ text: 'Strategic goals update live from /control', highlight: false });
+      parts.push({ text: 'CIV IV INFO BAR \u00B7 LEFT ANCHOR ONLINE', highlight: false, color: '#9AA7BC' });
+      parts.push({ text: 'Strategic goals update live from /control', highlight: false, color: '#9AA7BC' });
     }
     var key = JSON.stringify(parts);
     if (key === state.chyronKey || !nodes.chyronTrack) return;
@@ -256,12 +293,13 @@
       for (var p = 0; p < parts.length; p += 1) {
         var span = document.createElement('span');
         span.className = 'chyron-item' + (parts[p].highlight ? ' highlight' : '');
-        span.textContent = parts[p].text + '   \u00B7   ';
+        span.style.color = parts[p].color || '#F4E6C8';
+        span.textContent = parts[p].text + '   \u25C6   ';
         nodes.chyronTrack.appendChild(span);
       }
     }
     var oneSet = nodes.chyronTrack.scrollWidth / COPIES;
-    if (oneSet > 0) nodes.chyronTrack.style.animationDuration = Math.max(18, oneSet / 35).toFixed(2) + 's';
+    if (oneSet > 0) nodes.chyronTrack.style.animationDuration = Math.max(18, oneSet / 25).toFixed(2) + 's';
     // Keep the running animation phase so new text flows in from the
     // right edge instead of popping in mid-track.
   }
