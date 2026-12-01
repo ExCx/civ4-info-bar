@@ -9,6 +9,7 @@ const { createHub } = require('./websocket');
 const { buildPayload, stablePayloadKey } = require('./payload');
 const { readGoals, normalizeGoals, writeGoals } = require('./goals');
 const { AssetIndex } = require('./assets');
+const { applySnapshot, readEvents, defaultHistory } = require('./history');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -98,7 +99,10 @@ function main() {
     goals: null,
     assetUrls: {},
     assetFallbacks: {},
-    history: { sparklines: {}, warLedger: [] },
+    campaignId: null,
+    lastTurn: null,
+    warLedgerEnemy: {},
+    history: defaultHistory(),
     chronicle: [],
     lastWriteAt: null,
     lastBroadcastAt: null,
@@ -263,6 +267,9 @@ function main() {
     state.goals = readGoals(config.goalsFile);
     state.watcherState = watcher.status;
     state.lastWriteAt = meta.mtimeMs ? new Date(meta.mtimeMs).toISOString() : null;
+    // Read the matching events.json (flushed once per turn by the exporter).
+    const events = readEvents(path.join(config.dataDir, 'events.json'));
+    const res = applySnapshot(state, snapshot, events, config.dataDir);
     refreshAssets();
     const key = stablePayloadKey(state);
     if (key === state.currentKey) return;
@@ -270,11 +277,12 @@ function main() {
     const metaData = snapshot.meta || {};
     const identity = snapshot.identity || {};
     console.log(
-      '[snapshot] turn=%s year=%s leader=%s size=%d',
+      '[snapshot] turn=%s year=%s leader=%s size=%d%s',
       metaData.turn,
       metaData.yearText,
       identity.leaderName,
-      meta.size
+      meta.size,
+      res.reloaded ? ' (reload trim)' : (res.campaignChanged ? ' (new campaign)' : '')
     );
   });
 

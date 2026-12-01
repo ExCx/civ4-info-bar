@@ -68,6 +68,7 @@ class PollingWatcher extends EventEmitter {
     }
 
     const key = `${stats.mtimeMs}:${stats.size}`;
+    if (this.lastKey === key) return;
     const now = Date.now();
 
     if (!this.pending || this.pending.key !== key) {

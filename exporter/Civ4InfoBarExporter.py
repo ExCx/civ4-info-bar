@@ -29,6 +29,7 @@ from CvPythonExtensions import *
 
 SCHEMA_VERSION = 1
 SNAPSHOT_FILENAME = "gamestate.json"
+EVENTS_FILENAME = "events.json"
 TITLE_SUFFIX = ".tmp"
 DEFAULT_CIV_COLOR = "#C8A253"
 
@@ -1881,6 +1882,257 @@ def writeSnapshot():
         return False
 
 
+
+# ---------------------------------------------------------------------------
+# Phase 4: buffered event hooks -> events.json (flushed once per turn)
+# ---------------------------------------------------------------------------
+_CHRONICLE_BUFFER = []
+_COMBAT_DELTA_BUFFER = []
+
+
+def _active_player_id():
+    try:
+        return int(_context().getGame().getActivePlayer())
+    except:
+        return -1
+
+
+def _flush_events():
+    """Write the buffered events to events.json and clear the buffers."""
+    if not ENABLED or not LIVE_DATA_DIR:
+        _CHRONICLE_BUFFER[:] = []
+        _COMBAT_DELTA_BUFFER[:] = []
+        return False
+    try:
+        payload = {
+            "meta": {
+                "campaignId": _collect_campaign_id(),
+                "turn": _safe_collect("meta.turn", lambda: int(_context().getGame().getGameTurn()), 0),
+            },
+            "chronicleEvents": list(_CHRONICLE_BUFFER),
+            "combatDeltas": list(_COMBAT_DELTA_BUFFER),
+        }
+        ok = _atomic_write(os.path.join(LIVE_DATA_DIR, EVENTS_FILENAME), _dumps(payload))
+    except:
+        _log("flushEvents failed: %s" % _exc_text())
+        ok = False
+    _CHRONICLE_BUFFER[:] = []
+    _COMBAT_DELTA_BUFFER[:] = []
+    return ok
+
+
+def _collect_campaign_id():
+    # Reuse meta collector's campaignId if available.
+    try:
+        m = _collect_meta()
+        if isinstance(m, dict) and "campaignId" in m:
+            return m["campaignId"]
+    except:
+        pass
+    return u""
+
+
+def _is_barbarian_or_animal_unit(unit):
+    try:
+        if unit is None:
+            return True
+        if unit.isBarbarian():
+            return True
+    except:
+        pass
+    try:
+        info = _context().getUnitInfo(unit.getUnitType())
+        if info is not None and info.isAnimal():
+            return True
+    except:
+        pass
+    return False
+
+
+def _on_combat_result(argsList):
+    try:
+        if len(argsList) < 2:
+            return
+        pWinner, pLoser = argsList[0], argsList[1]
+        if pWinner is None or pLoser is None:
+            return
+        if _is_barbarian_or_animal_unit(pWinner) or _is_barbarian_or_animal_unit(pLoser):
+            return
+        active_id = _active_player_id()
+        winner_owner = -1
+        loser_owner = -1
+        try:
+            winner_owner = int(pWinner.getOwner())
+        except:
+            pass
+        try:
+            loser_owner = int(pLoser.getOwner())
+        except:
+            pass
+        # Only record if the active player is involved.
+        if active_id < 0 or (winner_owner != active_id and loser_owner != active_id):
+            return
+        try:
+            loser_info = _context().getUnitInfo(pLoser.getUnitType())
+            unit_key = _slug(_type_of(loser_info))
+            hammer_cost = 0
+            try:
+                hammer_cost = int(loser_info.getProductionCost())
+            except:
+                hammer_cost = 0
+        except:
+            unit_key = u""
+            hammer_cost = 0
+        if loser_owner == active_id:
+            enemy_id = winner_owner
+        else:
+            enemy_id = loser_owner
+        if loser_owner == active_id:
+            result = "LOST"
+        else:
+            result = "KILLED"
+        _COMBAT_DELTA_BUFFER.append({
+            "enemyPlayerId": enemy_id,
+            "result": result,
+            "unitKey": unit_key,
+            "hammerCost": hammer_cost,
+        })
+    except:
+        _log("combatResult hook failed: %s" % _exc_text())
+
+
+def _on_building_built(argsList):
+    try:
+        if len(argsList) < 2:
+            return
+        pCity, iBuildingType = argsList[0], argsList[1]
+        if pCity is None:
+            return
+        owner = -1
+        try:
+            owner = int(pCity.plot().getOwner())
+        except:
+            try:
+                owner = int(pCity.getOwner())
+            except:
+                owner = -1
+        active_id = _active_player_id()
+        if active_id < 0 or owner != active_id:
+            return
+        try:
+            info = _context().getBuildingInfo(int(iBuildingType))
+            name = _description(info)
+            key = _slug(_type_of(info))
+        except:
+            name = u""
+            key = u""
+        city_name = u""
+        try:
+            city_name = pCity.getName()
+        except:
+            city_name = u""
+        headline = u"Built %s in %s" % (name, city_name)
+        _CHRONICLE_BUFFER.append({
+            "type": "buildingBuilt",
+            "headline": headline,
+            "isPlayerInvolved": True,
+        })
+    except:
+        _log("buildingBuilt hook failed: %s" % _exc_text())
+
+
+def _on_tech_acquired(argsList):
+    try:
+        if len(argsList) < 4:
+            return
+        iTechType, iTeam, iPlayer, bAnnounce = argsList[0], argsList[1], argsList[2], argsList[3]
+        active_id = _active_player_id()
+        if iPlayer is None or int(iPlayer) < 0:
+            return
+        if active_id < 0 or int(iPlayer) != active_id:
+            return
+        try:
+            info = _context().getTechInfo(int(iTechType))
+            name = _description(info)
+        except:
+            name = u""
+        _CHRONICLE_BUFFER.append({
+            "type": "techAcquired",
+            "headline": u"Researched %s" % (name,),
+            "isPlayerInvolved": True,
+        })
+    except:
+        _log("techAcquired hook failed: %s" % _exc_text())
+
+
+def _on_change_war(argsList):
+    try:
+        if len(argsList) < 3:
+            return
+        bIsWar, iTeam, iRivalTeam = argsList[0], argsList[1], argsList[2]
+        active_id = _active_player_id()
+        active_team = -1
+        try:
+            active_team = int(_context().getGame().getActivePlayer() and _context().getPlayer(active_id).getTeam())
+        except:
+            active_team = -1
+        if active_team < 0 or (int(iTeam) != active_team and int(iRivalTeam) != active_team):
+            return
+        # resolve rival leader name
+        rival_name = u"rival"
+        try:
+            for pid, other in _met_player_ids(_context(), _context().getGame(), _active_player(_context(), _context().getGame())):
+                if int(other.getTeam()) == int(iRivalTeam) or int(other.getTeam()) == int(iTeam):
+                    if int(other.getTeam()) != active_team:
+                        if hasattr(other, "getName"):
+                            rival_name = other.getName()
+                        else:
+                            rival_name = _description(_context().getLeaderHeadInfo(other.getLeaderType()))
+                        break
+        except:
+            pass
+        if bIsWar:
+            headline = u"Declared war on %s" % (rival_name,)
+        else:
+            headline = u"Made peace with %s" % (rival_name,)
+        _CHRONICLE_BUFFER.append({
+            "type": "changeWar",
+            "headline": headline,
+            "isPlayerInvolved": True,
+        })
+    except:
+        _log("changeWar hook failed: %s" % _exc_text())
+
+
+def _on_great_person_born(argsList):
+    try:
+        if len(argsList) < 3:
+            return
+        pUnit, iPlayer, pCity = argsList[0], argsList[1], argsList[2]
+        if iPlayer is None or int(iPlayer) < 0:
+            return
+        active_id = _active_player_id()
+        if active_id < 0 or int(iPlayer) != active_id:
+            return
+        gp_name = u"Great Person"
+        try:
+            gp_name = _description(_context().getUnitInfo(pUnit.getUnitType()))
+        except:
+            pass
+        city_name = u""
+        try:
+            city_name = pCity.getName()
+        except:
+            pass
+        _CHRONICLE_BUFFER.append({
+            "type": "greatPersonBorn",
+            "headline": u"%s born in %s" % (gp_name, city_name),
+            "isPlayerInvolved": True,
+        })
+    except:
+        _log("greatPersonBorn hook failed: %s" % _exc_text())
+
+
 # ---------------------------------------------------------------------------
 # BUG event handlers (registered from init())
 # ---------------------------------------------------------------------------
@@ -1897,6 +2149,10 @@ def onBeginActivePlayerTurn(argsList):
         writeSnapshot()
     except:
         _log("onBeginActivePlayerTurn failed: %s" % _exc_text())
+    try:
+        _flush_events()
+    except:
+        _log("flushEvents failed: %s" % _exc_text())
 
 
 def onEndPlayerTurn(argsList):
@@ -1912,6 +2168,10 @@ def onEndPlayerTurn(argsList):
         writeSnapshot()
     except:
         _log("onEndPlayerTurn failed: %s" % _exc_text())
+    try:
+        _flush_events()
+    except:
+        _log("flushEvents failed: %s" % _exc_text())
 
 
 def onKbdEvent(argsList):
@@ -1945,6 +2205,27 @@ def init():
         manager.addEventHandler("BeginActivePlayerTurn", onBeginActivePlayerTurn)
         manager.addEventHandler("EndPlayerTurn", onEndPlayerTurn)
         manager.addEventHandler("kbdEvent", onKbdEvent)
+        # Phase 4 buffered event hooks.
+        try:
+            manager.addEventHandler("combatResult", _on_combat_result)
+        except:
+            pass
+        try:
+            manager.addEventHandler("buildingBuilt", _on_building_built)
+        except:
+            pass
+        try:
+            manager.addEventHandler("techAcquired", _on_tech_acquired)
+        except:
+            pass
+        try:
+            manager.addEventHandler("changeWar", _on_change_war)
+        except:
+            pass
+        try:
+            manager.addEventHandler("greatPersonBorn", _on_great_person_born)
+        except:
+            pass
         _log("registered (Ctrl+Shift+I forces a snapshot)")
     except:
         _log("init failed: %s" % _exc_text())

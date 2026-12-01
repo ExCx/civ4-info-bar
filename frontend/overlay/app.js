@@ -693,6 +693,8 @@
     }
     renderGoals(payload);
     renderChyron(payload);
+    var mil = payload.snapshot && payload.snapshot.military;
+    if (nodes.progressFill) nodes.progressFill.classList.toggle('war', !!(mil && mil.isAtWar));
     // update slide order if war state changed
     var newOrder = buildSlideOrder(payload);
     if (JSON.stringify(newOrder) !== JSON.stringify(state.slideOrder)) {

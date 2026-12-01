@@ -44,7 +44,7 @@ html, body {
 /* Era name, pinned to the top-right corner of the left panel */
 .era-name {
   position: absolute;
-  top: 2px;
+  top: 6px;
   right: 8px;
   max-width: 150px;
   padding: 1px 6px;
@@ -81,7 +81,7 @@ html, body {
   align-items: center;
   width: 540px;
   height: 68px;
-  padding: 0 8px 6px 8px;
+  padding: 6px 8px 6px 8px;
   border-bottom: 1px solid var(--divider);
   align-items: flex-start;
 }
@@ -401,13 +401,12 @@ html, body {
   top: 0;
   width: 1180px;
   height: 3px;
-  background: var(--divider);
-  display: none;
+  background: transparent;
 }
 .progress-fill {
   width: 100%;
   height: 3px;
-  background: var(--gold);
+  background: transparent;
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 400ms linear;

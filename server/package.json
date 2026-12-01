@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "smoke": "node smoke-test.js"
+    "smoke": "node smoke-test.js",
+    "test:history": "node test-history.js"
   },
   "engines": {
     "node": ">=18"
