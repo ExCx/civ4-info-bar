@@ -13,6 +13,10 @@ Thumbs.db
 __pycache__/
 *.pyc
 
+# Runtime-persisted server history state
+history-state.json
+*/history-state.json
+
 # Generated asset pipeline output (rebuild with: node tools/build-assets.js)
 frontend/assets/*.webp
 frontend/assets/**/*.webp

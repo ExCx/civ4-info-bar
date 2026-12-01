@@ -529,6 +529,9 @@ html, body {
 .rival-card.plotting { border-left-color: var(--alert); }
 .rival-card.neighbor { border-left-color: var(--science); }
 .rival-head { display: flex; align-items: center; gap: 6px; }
+.rival-head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.rival-head-row .rival-name { flex: 1 1 auto; min-width: 0; }
+.rival-head-row .rival-civ { flex: 0 0 auto; text-align: right; }
 .rival-portrait { width: 46px; height: 100%; border-radius: 3px; object-fit: cover; border: 1px solid var(--divider); }
 .rival-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rival-civ { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

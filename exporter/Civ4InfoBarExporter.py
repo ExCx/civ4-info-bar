@@ -763,6 +763,7 @@ def _collect_golden_age():
 # Phase 3 module-level state (minimal, bounded; not turn history/sparklines).
 _KNOWN_TECHS = []
 _RECENT_TECHS = []
+_KNOWN_PERSISTED = False
 _PREV_RESEARCH = None
 _LAST_TURN = None
 
@@ -1005,8 +1006,74 @@ def _save_recent_techs():
     except:
         pass
 
+
+
+def _known_techs_path():
+    try:
+        return os.path.join(LIVE_DATA_DIR, "known_techs.json")
+    except:
+        return None
+
+
+def _load_known_techs():
+    global _KNOWN_TECHS, _KNOWN_PERSISTED
+    path = _known_techs_path()
+    if not path:
+        _KNOWN_PERSISTED = False
+        return False
+    try:
+        import os as _os
+        if not _os.path.exists(path):
+            _KNOWN_PERSISTED = False
+            return False
+        f = open(path, "r")
+        raw = f.read()
+        f.close()
+        idx = raw.find('[')
+        end = raw.rfind(']')
+        if idx < 0 or end < 0:
+            _KNOWN_PERSISTED = False
+            return False
+        nums = raw[idx+1:end].split(',')
+        loaded = []
+        for n in nums:
+            n = n.strip()
+            if n:
+                try:
+                    loaded.append(int(n))
+                except:
+                    pass
+        _KNOWN_TECHS[:] = loaded
+        _KNOWN_PERSISTED = True
+        return True
+    except:
+        _KNOWN_PERSISTED = False
+        return False
+
+
+def _save_known_techs():
+    path = _known_techs_path()
+    if not path:
+        return
+    try:
+        import os as _os
+        dname = _os.path.dirname(path)
+        if dname and not _os.path.exists(dname):
+            try:
+                _os.makedirs(dname)
+            except:
+                pass
+        f = open(path, "w")
+        parts = []
+        for x in _KNOWN_TECHS:
+            parts.append(str(x))
+        f.write('[' + ",".join(parts) + ']')
+        f.close()
+    except:
+        pass
+
 def _collect_tech():
-    global _KNOWN_TECHS, _RECENT_TECHS
+    global _KNOWN_TECHS, _RECENT_TECHS, _KNOWN_PERSISTED
     gc = _context()
     game = gc.getGame()
     player = _active_player(gc, game)
@@ -1070,6 +1137,8 @@ def _collect_tech():
 
     # Persist recent techs across sessions.
     _load_recent_techs()
+    first_run = (not _KNOWN_PERSISTED)
+    _load_known_techs()
 
     # Detect a just-completed research: previous research tech is now known.
     try:
@@ -1082,22 +1151,21 @@ def _collect_tech():
     except:
         pass
 
-    # Diff-based detection for traded/acquired techs.
-    new_acquired = []
-    for ti in now_known:
-        if _KNOWN_TECHS and ti not in _KNOWN_TECHS:
-            new_acquired.append(ti)
-    if _KNOWN_TECHS:
-        for ti in new_acquired:
-            if ti not in _RECENT_TECHS:
-                _RECENT_TECHS.insert(0, ti)
-        while len(_RECENT_TECHS) > 3:
-            _RECENT_TECHS.pop()
+    # Diff-based detection for traded/acquired techs (skip on first run).
+    if not first_run:
+        new_acquired = []
+        for ti in now_known:
+            if _KNOWN_TECHS and ti not in _KNOWN_TECHS:
+                new_acquired.append(ti)
+        if _KNOWN_TECHS:
+            for ti in new_acquired:
+                if ti not in _RECENT_TECHS:
+                    _RECENT_TECHS.insert(0, ti)
+            while len(_RECENT_TECHS) > 3:
+                _RECENT_TECHS.pop()
 
-    if not _KNOWN_TECHS:
-        _KNOWN_TECHS[:] = list(now_known)
-    else:
-        _KNOWN_TECHS[:] = list(now_known)
+    _KNOWN_TECHS[:] = list(now_known)
+    _save_known_techs()
 
     try:
         current_research = int(player.getCurrentResearch())
@@ -2211,13 +2279,29 @@ def _on_tech_acquired(argsList):
             return
         if active_id < 0 or int(iPlayer) != active_id:
             return
+        global _RECENT_TECHS
+        try:
+            ti = int(iTechType)
+            if ti >= 0 and ti not in _RECENT_TECHS:
+                _RECENT_TECHS.insert(0, ti)
+            while len(_RECENT_TECHS) > 3:
+                _RECENT_TECHS.pop()
+            _save_recent_techs()
+        except:
+            pass
         try:
             info = _context().getTechInfo(int(iTechType))
             name = _description(info)
         except:
             name = u""
+        _tech_key = u""
+        try:
+            _tech_key = _slug(_type_of(_context().getTechInfo(int(iTechType))))
+        except:
+            _tech_key = u""
         _CHRONICLE_BUFFER.append({
             "type": "techAcquired",
+            "techKey": _tech_key,
             "headline": u"Researched %s" % (name,),
             "isPlayerInvolved": True,
         })

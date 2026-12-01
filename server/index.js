@@ -103,6 +103,40 @@ function main() {
     return goals;
   }
 
+  const HISTORY_STATE_FILE = path.join(config.dataDir, 'history-state.json');
+
+  function loadPersistedHistory(state) {
+    try {
+      const raw = fs.readFileSync(HISTORY_STATE_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return;
+      if (parsed.campaignId) state.campaignId = parsed.campaignId;
+      if (typeof parsed.lastTurn === 'number') state.lastTurn = parsed.lastTurn;
+      if (typeof parsed.lastProcessedTurn === 'number') state.lastProcessedTurn = parsed.lastProcessedTurn;
+      if (parsed.history && typeof parsed.history === 'object') state.history = parsed.history;
+      if (Array.isArray(parsed.chronicle)) state.chronicle = parsed.chronicle;
+      if (parsed.warLedgerEnemy && typeof parsed.warLedgerEnemy === 'object') state.warLedgerEnemy = parsed.warLedgerEnemy;
+      if (!state.history || !state.history.sparklines) state.history = defaultHistory();
+    } catch (error) {
+      // No persisted state yet; start fresh.
+    }
+  }
+
+  function savePersistedHistory(state) {
+    try {
+      fs.writeFileSync(HISTORY_STATE_FILE, JSON.stringify({
+        campaignId: state.campaignId,
+        lastTurn: state.lastTurn,
+        lastProcessedTurn: state.lastProcessedTurn,
+        history: state.history,
+        chronicle: state.chronicle,
+        warLedgerEnemy: state.warLedgerEnemy,
+      }) + '\\n');
+    } catch (error) {
+      // Best-effort; never block.
+    }
+  }
+
   const state = {
     snapshot: null,
     goals: null,
@@ -110,6 +144,7 @@ function main() {
     assetFallbacks: {},
     campaignId: null,
     lastTurn: null,
+    lastProcessedTurn: null,
     warLedgerEnemy: {},
     history: defaultHistory(),
     chronicle: [],
@@ -120,6 +155,8 @@ function main() {
     clients: 0,
     currentKey: null,
   };
+
+  loadPersistedHistory(state);
 
   function refreshAssets() {
     const manifest = assets.load();
@@ -367,6 +404,7 @@ function main() {
     // Read the matching events.json (flushed once per turn by the exporter).
     const events = readEvents(path.join(config.dataDir, 'events.json'));
     const res = applySnapshot(state, snapshot, events, config.dataDir);
+    savePersistedHistory(state);
     refreshAssets();
     const key = stablePayloadKey(state);
     if (key === state.currentKey) return;
