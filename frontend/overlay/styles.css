@@ -348,7 +348,7 @@ html, body {
   width: 540px;
   height: 52px;
   padding: 6px 10px 6px 14px;
-  border-left: 4px solid var(--gold);
+  border-left: 4px solid transparent;
 }
 .goal-label {
   height: 14px;
@@ -401,6 +401,7 @@ html, body {
   width: 1180px;
   height: 3px;
   background: var(--divider);
+  display: none;
 }
 .progress-fill {
   width: 100%;
@@ -429,11 +430,11 @@ html, body {
 .slide-dots .dot.active { background: var(--gold); }
 .stage-label { font-size: 14px; color: var(--muted); letter-spacing: 1px; }
 
-.stage-body { position: absolute; left: 0; top: 3px; width: 1180px; height: 181px; }
+.stage-body { position: absolute; left: 0; top: 6px; width: 1180px; height: 178px; }
 .slide {
   position: absolute;
   inset: 0;
-  padding: 10px 16px;
+  padding: 6px 16px;
   opacity: 0;
   transform: translateX(12px);
   transition: transform 400ms ease, opacity 400ms ease;
@@ -451,7 +452,8 @@ html, body {
   width: 1720px;
   height: 26px;
   overflow: hidden;
-  border-bottom: 1px solid var(--divider);
+  background: #0A0F18;
+  border-bottom: 2px solid var(--gold);
   display: flex;
   align-items: center;
   z-index: 5;
@@ -462,8 +464,8 @@ html, body {
   will-change: transform;
   animation: chyron-scroll 40s linear infinite;
 }
-.chyron-item { padding-right: 60px; font-size: 16px; color: var(--text); }
-.chyron-item.highlight { color: var(--gold); }
+.chyron-item { padding-right: 60px; font-size: 16px; color: #F4E6C8; font-weight: 500; }
+.chyron-item.highlight { color: var(--gold); font-weight: 700; }
 
 @keyframes chyron-scroll {
   from { transform: translateX(0); }
