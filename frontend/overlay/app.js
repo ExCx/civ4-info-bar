@@ -183,14 +183,23 @@
     }
   }
 
+  var goalTimer = null;
   function renderGoals(payload) {
     var goals = payload.goals || {};
-    var primary = typeof goals.primaryPlan === 'string' ? goals.primaryPlan.trim() : '';
-    if (nodes.goalPrimary) {
-      nodes.goalPrimary.textContent = primary || 'No strategy set \u2014 open /control to add one.';
-      nodes.goalPrimary.classList.toggle('empty', !primary);
+    var list = Array.isArray(goals.strategicGoals) ? goals.strategicGoals : [];
+    if (list.length === 0 && typeof goals.primaryPlan === 'string' && goals.primaryPlan.trim()) list = [goals.primaryPlan.trim()];
+    if (goalTimer) { clearInterval(goalTimer); goalTimer = null; }
+    var idx = 0;
+    function showGoal() {
+      var text = list.length ? list[idx % list.length] : 'No strategy set \u2014 open /control to add one.';
+      if (nodes.goalPrimary) {
+        nodes.goalPrimary.textContent = text;
+        nodes.goalPrimary.classList.toggle('empty', list.length === 0);
+      }
+      if (nodes.goalPanel) nodes.goalPanel.title = list.length ? list.join(' | ') : 'Strategic goal is empty';
     }
-    if (nodes.goalPanel) nodes.goalPanel.title = primary || 'Strategic goal is empty';
+    showGoal();
+    if (list.length > 1) goalTimer = setInterval(function () { idx += 1; showGoal(); }, 7000);
     state.pinnedSlide = (goals.uiOverrides && goals.uiOverrides.pinnedSlide) || null;
     state.pauseRotation = Boolean(goals.uiOverrides && goals.uiOverrides.pauseRotation);
     applySlidePinning();

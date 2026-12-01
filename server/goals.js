@@ -58,10 +58,26 @@ function normalizeGoals(input) {
     }
   }
 
+  const strategicGoals = [];
+  if (input.strategicGoals !== undefined && input.strategicGoals !== null) {
+    if (!Array.isArray(input.strategicGoals)) {
+      return { error: 'strategicGoals must be an array of strings' };
+    }
+    for (const item of input.strategicGoals) {
+      const text = cleanText(item, MAX_PLAN_CHARS);
+      if (text) strategicGoals.push(text);
+      if (strategicGoals.length >= 8) break;
+    }
+  } else if (typeof input.primaryPlan === 'string' && input.primaryPlan.trim()) {
+    const text = cleanText(input.primaryPlan, MAX_PLAN_CHARS);
+    if (text) strategicGoals.push(text);
+  }
+
   return {
     goals: {
-      primaryPlan: cleanText(input.primaryPlan, MAX_PLAN_CHARS),
-      shortTermCheck: cleanText(input.shortTermCheck, MAX_PLAN_CHARS),
+      primaryPlan: strategicGoals.length ? strategicGoals[0] : '',
+      shortTermCheck: '',
+      strategicGoals,
       uiOverrides: {
         pinnedSlide,
         pauseRotation: Boolean(ui.pauseRotation),

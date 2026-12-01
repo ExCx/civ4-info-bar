@@ -18,7 +18,11 @@
     pillTurn: byId('pill-turn'),
     pillViewers: byId('pill-viewers'),
     pillAssets: byId('pill-assets'),
-    primary: byId('primary-plan'),
+    goalInput: byId('goal-input'),
+    goalForm: byId('goal-form'),
+    goalList: byId('goal-list'),
+    goalCount: byId('goal-count'),
+    goalEmpty: byId('goal-empty'),
     primaryCount: byId('primary-count'),
     save: byId('save'),
     revert: byId('revert'),
@@ -44,6 +48,7 @@
     return {
       primaryPlan: '',
       shortTermCheck: '',
+      strategicGoals: [],
       uiOverrides: { pinnedSlide: null, pauseRotation: false },
       manualChyron: [],
     };
@@ -116,8 +121,9 @@
     var active = nodes.pinGroup ? nodes.pinGroup.querySelector('button.active') : null;
     if (active && active.dataset.slide) pinned = Number(active.dataset.slide);
     return {
-      primaryPlan: nodes.primary ? nodes.primary.value : '',
-      shortTermCheck: state.goals.shortTermCheck || '',
+      primaryPlan: (state.goals.strategicGoals && state.goals.strategicGoals.length) ? state.goals.strategicGoals[0] : '',
+      shortTermCheck: '',
+      strategicGoals: (state.goals.strategicGoals || []).slice(),
       uiOverrides: {
         pinnedSlide: pinned,
         pauseRotation: Boolean(nodes.pause && nodes.pause.checked),
@@ -146,17 +152,15 @@
     else setSaveState('ok', state.lastSavedAt ? 'Saved ' + timeAgo(state.lastSavedAt) : 'In sync with server');
   }
 
-  function updateCounters() {
-    var planLength = nodes.primary ? nodes.primary.value.length : 0;
-    setText(nodes.primaryCount, planLength + ' / ' + MAX_PLAN_CHARS);
-  }
+  function updateCounters() { /* no-op: goal lengths shown per item */ }
 
   /** Push the committed goals document into every control. */
   function applyGoals(goals, options) {
     var incoming = goals && typeof goals === 'object' ? goals : emptyGoals();
     var merged = {
       primaryPlan: typeof incoming.primaryPlan === 'string' ? incoming.primaryPlan : '',
-      shortTermCheck: typeof incoming.shortTermCheck === 'string' ? incoming.shortTermCheck : '',
+      shortTermCheck: '',
+      strategicGoals: [],
       uiOverrides: {
         pinnedSlide: null,
         pauseRotation: false,
@@ -169,6 +173,14 @@
         Number.isInteger(pinned) && pinned >= 1 && pinned <= SLIDE_COUNT ? pinned : null;
       merged.uiOverrides.pauseRotation = Boolean(incoming.uiOverrides.pauseRotation);
     }
+    if (Array.isArray(incoming.strategicGoals)) {
+      merged.strategicGoals = incoming.strategicGoals
+        .map(function (item) { return String(item || '').trim(); })
+        .filter(Boolean)
+        .slice(0, 8);
+    } else if (typeof incoming.primaryPlan === 'string' && incoming.primaryPlan.trim()) {
+      merged.strategicGoals = [incoming.primaryPlan.trim()];
+    }
     if (Array.isArray(incoming.manualChyron)) {
       merged.manualChyron = incoming.manualChyron
         .map(function (item) { return String(item || '').trim(); })
@@ -179,8 +191,8 @@
     state.goals = merged;
     state.committedKey = goalsKey(merged);
 
-    if (nodes.primary) nodes.primary.value = merged.primaryPlan;
     if (nodes.pause) nodes.pause.checked = merged.uiOverrides.pauseRotation;
+    renderGoalList();
     renderPins(merged.uiOverrides.pinnedSlide);
     renderChyron();
     updateCounters();
@@ -252,6 +264,50 @@
       buttons[i].classList.toggle('active', value === pinnedSlide);
       buttons[i].setAttribute('aria-pressed', value === pinnedSlide ? 'true' : 'false');
     }
+  }
+
+  function renderGoalList() {
+    var items = (state.goals && state.goals.strategicGoals) ? state.goals.strategicGoals : [];
+    setText(nodes.goalCount, items.length + (items.length === 1 ? ' item' : ' items'));
+    if (nodes.goalEmpty) nodes.goalEmpty.style.display = items.length ? 'none' : '';
+    if (!nodes.goalList) return;
+    while (nodes.goalList.firstChild) nodes.goalList.removeChild(nodes.goalList.firstChild);
+    for (var i = 0; i < items.length; i += 1) {
+      var row = document.createElement('li');
+      var text = document.createElement('span');
+      text.textContent = items[i];
+      row.appendChild(text);
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '\u00D7';
+      remove.title = 'Remove goal';
+      remove.setAttribute('aria-label', 'Remove goal');
+      remove.dataset.index = String(i);
+      row.appendChild(remove);
+      nodes.goalList.appendChild(row);
+    }
+  }
+
+  function addGoal(text) {
+    var value = String(text || '').trim().slice(0, MAX_PLAN_CHARS);
+    if (!value) return;
+    if (!state.goals.strategicGoals) state.goals.strategicGoals = [];
+    if (state.goals.strategicGoals.length >= 8) {
+      setSaveState('error', 'Limited to 8 goals');
+      return;
+    }
+    state.goals.strategicGoals = state.goals.strategicGoals.concat([value]);
+    renderGoalList();
+    save('auto');
+  }
+
+  function removeGoal(index) {
+    var items = (state.goals.strategicGoals || []).slice();
+    if (index < 0 || index >= items.length) return;
+    items.splice(index, 1);
+    state.goals.strategicGoals = items;
+    renderGoalList();
+    save('auto');
   }
 
   function renderChyron() {
@@ -578,13 +634,29 @@
     refreshDirty();
   }
 
-  if (nodes.primary) nodes.primary.addEventListener('input', onEditorInput);
 
   if (nodes.save) {
     nodes.save.addEventListener('click', function () { save('manual'); });
   }
   if (nodes.revert) {
     nodes.revert.addEventListener('click', revert);
+  }
+
+  if (nodes.goalForm) {
+    nodes.goalForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (!nodes.goalInput) return;
+      var value = nodes.goalInput.value;
+      nodes.goalInput.value = '';
+      addGoal(value);
+    });
+  }
+  if (nodes.goalList) {
+    nodes.goalList.addEventListener('click', function (event) {
+      var button = event.target.closest('button');
+      if (!button || button.dataset.index === undefined) return;
+      removeGoal(Number(button.dataset.index));
+    });
   }
 
   if (nodes.pinGroup) {

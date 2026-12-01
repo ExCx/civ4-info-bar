@@ -28,22 +28,19 @@
       <article class="card">
         <div class="card-head">
           <div>
-            <h2>Strategic Goal</h2>
-            <p class="hint">Rendered in the gold-accented box at the bottom of the persistent left anchor.</p>
+            <h2>Strategic Goals</h2>
+            <p class="hint">Cycle through the list on the overlay's goal box. Use Manual Chyron for short-term notes.</p>
           </div>
-          <span class="tag">LIVE</span>
+          <span class="tag" id="goal-count">0 items</span>
         </div>
 
-        <label class="field-label" for="primary-plan">Primary plan</label>
-        <textarea id="primary-plan" rows="4" maxlength="600" placeholder="e.g. Oracle slingshot into Monarchy, then settle the marble coast."></textarea>
-        <div class="field-meta"><span id="primary-count">0 / 600</span></div>
-
-        <div class="actions">
-          <button type="button" class="primary" id="save">Save changes</button>
-          <button type="button" class="ghost" id="revert">Revert</button>
-          <span class="save-state" id="save-state" aria-live="polite">Loading&hellip;</span>
-        </div>
-        <p class="kbd-hint">Ctrl + Enter saves &middot; Esc reverts</p>
+        <form class="chyron-form" id="goal-form">
+          <textarea id="goal-input" rows="2" maxlength="600" placeholder="Add a strategic goal (up to 600 chars)\u2026"></textarea>
+          <button type="submit" class="primary">Add</button>
+        </form>
+        <ul class="chyron-list" id="goal-list"></ul>
+        <p class="hint" id="goal-empty">No strategic goals yet. Add one above.</p>
+        <p class="save-state" id="save-state" aria-live="polite">Loading&hellip;</p>
       </article>
 
       <article class="card">

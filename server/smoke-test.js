@@ -176,7 +176,7 @@ async function main() {
     const controlRes = await fetch(base + '/control');
     const controlHtml = await controlRes.text();
     assert(controlRes.status === 200, '/control returned ' + controlRes.status);
-    assert(controlHtml.includes('id="primary-plan"'), '/control is missing the primary plan editor');
+    assert(controlHtml.includes('id="goal-input"'), '/control is missing the strategic goals editor');
     for (const match of controlHtml.matchAll(/(?:src|href)="([^"]+)"/g)) {
       const ref = match[1];
       const asset = await fetch(new URL(ref, base + '/control').toString());
@@ -231,7 +231,7 @@ async function main() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         primaryPlan: longPlan,
-        shortTermCheck: '  Whip the library, then settle the marble coast.  ',
+        strategicGoals: ['  ' + 'A'.repeat(600) + '  ', '  Second strategic goal  '],
         uiOverrides: { pinnedSlide: 3, pauseRotation: true },
         manualChyron: ['First manual headline', '   ', 'Second manual headline'],
       }),
@@ -240,9 +240,8 @@ async function main() {
     const posted = await postRes.json();
     assert(posted.ok === true, 'POST /api/goals returned ok=false');
     assert(posted.goals.primaryPlan.length === 600, 'primaryPlan was not clamped to 600 chars');
-    assert(
-      posted.goals.shortTermCheck === 'Whip the library, then settle the marble coast.',
-      'shortTermCheck was not trimmed'
+    assert(Array.isArray(posted.goals.strategicGoals) && posted.goals.strategicGoals.length === 2,
+      'strategicGoals were not stored'
     );
     assert(posted.goals.uiOverrides.pinnedSlide === 3, 'pinnedSlide was not stored');
     assert(posted.goals.uiOverrides.pauseRotation === true, 'pauseRotation was not stored');
@@ -251,6 +250,7 @@ async function main() {
     const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, 'goals.json'), 'utf8'));
     assert(onDisk.uiOverrides.pinnedSlide === 3, 'goals.json on disk does not have the pin');
     assert(onDisk.manualChyron.length === 2, 'goals.json on disk is missing chyron items');
+    assert(Array.isArray(onDisk.strategicGoals) && onDisk.strategicGoals.length === 2, 'goals.json on disk is missing goals');
     assert(!fs.existsSync(path.join(dataDir, 'goals.json.tmp')), 'temporary goals file was left behind');
 
     const refetched = await (await fetch(base + '/api/goals')).json();

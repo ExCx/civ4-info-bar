@@ -1,6 +1,10 @@
 {
   "primaryPlan": "Oracle slingshot into Monarchy, then settle the marble coast and push a stack at Suleiman before he reaches Feudalism.",
-  "shortTermCheck": "Whip the library in Istanbul, finish Masonry in 4 turns, keep two axes parked on the eastern frontier.",
+  "shortTermCheck": "",
+  "strategicGoals": [
+    "Oracle slingshot into Monarchy, then settle the marble coast and push a stack at Suleiman before he reaches Feudalism.",
+    "Keep Nicaea on missionary duty until Judaism is the majority religion on this continent."
+  ],
   "uiOverrides": {
     "pinnedSlide": null,
     "pauseRotation": false
