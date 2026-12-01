@@ -1404,6 +1404,14 @@ def _collect_demographics():
     }
 
 
+
+
+def _pop_of(city):
+    try:
+        return int(city.getPopulation())
+    except:
+        return 0
+
 def _collect_cities():
     gc = _context()
     game = gc.getGame()
@@ -1455,27 +1463,22 @@ def _collect_cities():
     picks = []
     if capital is not None:
         picks.append(capital)
-    if cities_list:
-        if cities_list:
-            top_prod = sorted(cities_list, key=_hammers, reverse=True)[0]
-        else:
-            top_prod = None
-        if top_prod not in picks:
-            picks.append(top_prod)
-    if cities_list:
-        if cities_list:
-            top_sci = sorted(cities_list, key=_commerce, reverse=True)[0]
-        else:
-            top_sci = None
-        if top_sci not in picks:
-            picks.append(top_sci)
-    if cities_list:
-        if cities_list:
-            top_gp = sorted(cities_list, key=_gp_rate, reverse=True)[0]
-        else:
-            top_gp = None
-        if top_gp not in picks and _gp_rate(top_gp) > 0:
-            picks.append(top_gp)
+    for ranker in (_hammers, _commerce, _gp_rate):
+        if len(picks) >= 4 or not cities_list:
+            break
+        try:
+            cand = sorted(cities_list, key=ranker, reverse=True)[0]
+        except:
+            cand = None
+        if cand is not None and cand not in picks:
+            picks.append(cand)
+    if len(picks) < 4 and cities_list:
+        by_pop = sorted(cities_list, key=_pop_of, reverse=True)
+        for c in by_pop:
+            if len(picks) >= 4:
+                break
+            if c not in picks:
+                picks.append(c)
     picks = picks[:4]
 
     featured = []
@@ -1710,7 +1713,8 @@ def _collect_gp_and_wonders():
                 continue
             is_wonder = False
             try:
-                if int(binfo.getMaxGlobalInstances()) == 1:
+                bclass = gc.getBuildingClassInfo(binfo.getBuildingClassType())
+                if int(bclass.getMaxGlobalInstances()) == 1:
                     is_wonder = True
             except:
                 is_wonder = False
@@ -1738,16 +1742,22 @@ def _collect_gp_and_wonders():
     for bi in range(num_buildings):
         try:
             binfo = gc.getBuildingInfo(bi)
-            if int(binfo.getMaxGlobalInstances()) != 1:
+            bclass = gc.getBuildingClassInfo(binfo.getBuildingClassType())
+            if int(bclass.getMaxGlobalInstances()) != 1:
                 continue
             has = False
             try:
-                for c in _iter_cities(player):
-                    if int(c.getNumBuilding(bi)) > 0:
-                        has = True
-                        break
+                bclass = int(binfo.getBuildingClassType())
+                if int(player.getBuildingClassCount(bclass)) > 0:
+                    has = True
             except:
-                has = False
+                try:
+                    for c in _iter_cities(player):
+                        if int(c.getNumBuilding(bi)) > 0:
+                            has = True
+                            break
+                except:
+                    has = False
             if has:
                 owned_wonders.append(_slug(_type_of(binfo)))
         except:

@@ -88,6 +88,11 @@ class AssetIndex {
     const identity = snapshot.identity || {};
     if (identity.leaderKey) keys.add(identity.leaderKey);
 
+    const diplomacy = snapshot.diplomacy || {};
+    for (const rival of diplomacy.rivals || []) {
+      if (rival && rival.leaderKey) keys.add(rival.leaderKey);
+    }
+
     const civics = snapshot.civics || {};
     for (const category of civics.categories || []) {
       if (category && category.civicKey) keys.add(category.civicKey);
