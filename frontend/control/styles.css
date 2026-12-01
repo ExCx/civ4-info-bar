@@ -352,3 +352,38 @@ button.ghost { background: transparent; }
   .topbar { flex-direction: column; align-items: flex-start; }
   .status-pills { justify-content: flex-start; }
 }
+
+/* ---------------- health strip ---------------- */
+.health-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  width: min(1500px, 100%);
+  margin: 0 auto;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--divider);
+  background: rgba(12, 17, 26, 0.7);
+}
+.health-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 8px 0;
+  margin-right: 18px;
+  border-right: 1px solid var(--divider);
+}
+.health-item:last-child { border-right: none; }
+.health-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+}
+.health-value {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.health-value.ok { color: var(--food); }
+.health-value.warn { color: var(--gold); }
+.health-value.bad { color: var(--alert); }

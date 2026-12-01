@@ -46,6 +46,10 @@ function normalizeGoals(input) {
     }
   }
 
+  let advanceNonce = Number(ui.advanceNonce);
+  if (!Number.isFinite(advanceNonce) || advanceNonce < 0) advanceNonce = 0;
+  advanceNonce = Math.floor(advanceNonce);
+
   const manualChyron = [];
   if (input.manualChyron !== undefined && input.manualChyron !== null) {
     if (!Array.isArray(input.manualChyron)) {
@@ -81,6 +85,7 @@ function normalizeGoals(input) {
       uiOverrides: {
         pinnedSlide,
         pauseRotation: Boolean(ui.pauseRotation),
+        advanceNonce,
       },
       manualChyron,
     },

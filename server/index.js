@@ -94,6 +94,15 @@ function main() {
 
   const startAt = Date.now();
   const assets = new AssetIndex(config.assetManifestFile);
+
+  function saveGoals(goals, reason) {
+    writeGoals(config.goalsFile, goals);
+    state.goals = goals;
+    state.goalsSavedAt = new Date().toISOString();
+    broadcast(reason || 'goals updated');
+    return goals;
+  }
+
   const state = {
     snapshot: null,
     goals: null,
@@ -173,6 +182,94 @@ function main() {
         json(res, 200, { ok: true, ...assets.status() });
         return;
       }
+
+      if (url.pathname === '/api/slide/pin' && req.method === 'POST') {
+        // Accept { slide: 0..6 } in body, or path-style /api/slide/pin/:id
+        let slide = null;
+        try {
+          const body = await readJsonBody(req);
+          if (body && body.slide !== undefined) slide = body.slide;
+        } catch (error) {
+          // allow empty body
+        }
+        const goals = state.goals || readGoals(config.goalsFile) || {
+          primaryPlan: '', shortTermCheck: '', strategicGoals: [],
+          uiOverrides: { pinnedSlide: null, pauseRotation: false, advanceNonce: 0 },
+          manualChyron: [],
+        };
+        const g = JSON.parse(JSON.stringify(goals));
+        if (!g.uiOverrides) g.uiOverrides = {};
+        if (slide === null || slide === 0 || slide === 'auto' || slide === 'none') {
+          g.uiOverrides.pinnedSlide = null;
+        } else {
+          const n = Number(slide);
+          if (!Number.isInteger(n) || n < 1 || n > 6) {
+            json(res, 400, { ok: false, error: 'slide must be 1-6 or 0 for auto' });
+            return;
+          }
+          g.uiOverrides.pinnedSlide = n;
+        }
+        const saved = saveGoals(g, 'slide pinned');
+        json(res, 200, { ok: true, pinnedSlide: saved.uiOverrides.pinnedSlide });
+        return;
+      }
+
+      // Path-style: /api/slide/pin/:id
+      const pinMatch = url.pathname.match(/^\/api\/slide\/pin\/(.+)$/);
+      if (pinMatch && req.method === 'POST') {
+        const raw = decodeURIComponent(pinMatch[1]);
+        const slide = (raw === 'auto' || raw === 'none' || raw === '0') ? 0 : Number(raw);
+        const goals = state.goals || readGoals(config.goalsFile) || {
+          primaryPlan: '', shortTermCheck: '', strategicGoals: [],
+          uiOverrides: { pinnedSlide: null, pauseRotation: false, advanceNonce: 0 },
+          manualChyron: [],
+        };
+        const g = JSON.parse(JSON.stringify(goals));
+        if (!g.uiOverrides) g.uiOverrides = {};
+        if (slide === 0) {
+          g.uiOverrides.pinnedSlide = null;
+        } else {
+          if (!Number.isInteger(slide) || slide < 1 || slide > 6) {
+            json(res, 400, { ok: false, error: 'slide must be 1-6 or auto' });
+            return;
+          }
+          g.uiOverrides.pinnedSlide = slide;
+        }
+        const saved = saveGoals(g, 'slide pinned');
+        json(res, 200, { ok: true, pinnedSlide: saved.uiOverrides.pinnedSlide });
+        return;
+      }
+
+      if (url.pathname === '/api/slide/next' && req.method === 'POST') {
+        const goals = state.goals || readGoals(config.goalsFile) || {
+          primaryPlan: '', shortTermCheck: '', strategicGoals: [],
+          uiOverrides: { pinnedSlide: null, pauseRotation: false, advanceNonce: 0 },
+          manualChyron: [],
+        };
+        const g = JSON.parse(JSON.stringify(goals));
+        if (!g.uiOverrides) g.uiOverrides = {};
+        g.uiOverrides.pinnedSlide = null;
+        g.uiOverrides.pauseRotation = false;
+        g.uiOverrides.advanceNonce = (Number(g.uiOverrides.advanceNonce) || 0) + 1;
+        const saved = saveGoals(g, 'slide advanced');
+        json(res, 200, { ok: true, advanceNonce: saved.uiOverrides.advanceNonce });
+        return;
+      }
+
+      if (url.pathname === '/api/rotation/toggle' && req.method === 'POST') {
+        const goals = state.goals || readGoals(config.goalsFile) || {
+          primaryPlan: '', shortTermCheck: '', strategicGoals: [],
+          uiOverrides: { pinnedSlide: null, pauseRotation: false, advanceNonce: 0 },
+          manualChyron: [],
+        };
+        const g = JSON.parse(JSON.stringify(goals));
+        if (!g.uiOverrides) g.uiOverrides = {};
+        g.uiOverrides.pauseRotation = !g.uiOverrides.pauseRotation;
+        const saved = saveGoals(g, 'rotation toggled');
+        json(res, 200, { ok: true, pauseRotation: saved.uiOverrides.pauseRotation });
+        return;
+      }
+
       if (url.pathname === '/api/goals' && req.method === 'GET') {
         json(res, 200, {
           ok: true,

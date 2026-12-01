@@ -45,6 +45,7 @@
     progressStart: 0,
     pinnedSlide: null,
     pauseRotation: false,
+    lastAdvanceNonce: null,
     connectTimer: null,
   };
 
@@ -202,6 +203,16 @@
     if (list.length > 1) goalTimer = setInterval(function () { idx += 1; showGoal(); }, 7000);
     state.pinnedSlide = (goals.uiOverrides && goals.uiOverrides.pinnedSlide) || null;
     state.pauseRotation = Boolean(goals.uiOverrides && goals.uiOverrides.pauseRotation);
+    var newNonce = (goals.uiOverrides && goals.uiOverrides.advanceNonce) || 0;
+    if (state.lastAdvanceNonce !== null && newNonce !== state.lastAdvanceNonce) {
+      var order = state.slideOrder || [0,1,2,3,4,5];
+      var pos = order.indexOf(state.slideIndex);
+      if (pos < 0) pos = 0;
+      pos = (pos + 1) % order.length;
+      showSlide(order[pos]);
+      if (!state.pinnedSlide && !state.pauseRotation) { state.progressStart = Date.now(); animateProgress(); }
+    }
+    state.lastAdvanceNonce = newNonce;
     applySlidePinning();
   }
 
@@ -251,7 +262,7 @@
     function setSlider(id, pctId, value) {
       var v = Math.max(0, Math.min(100, Number(value) || 0));
       var fill = byId(id); var pct = byId(pctId);
-      if (fill) fill.style.width = v + '%';
+      if (fill) fill.style.transform = 'scaleX(' + (v / 100) + ')';
       if (pct) pct.textContent = v + '%';
     }
     setSlider('sl-sci', 'sl-sci-pct', sliders.science);
@@ -271,7 +282,7 @@
     var cur = tech.current || {};
     setText(byId('tech-current-name'), cur.techName || cur.techKey || '\u2014');
     var pct = Math.max(0, Math.min(100, Number(cur.progressPct) || 0));
-    var tf = byId('tech-progress'); if (tf) tf.style.width = pct + '%';
+    var tf = byId('tech-progress'); if (tf) tf.style.transform = 'scaleX(' + (pct / 100) + ')';
     setText(byId('tech-pct'), pct + '%');
     setText(byId('tech-turns'), (cur.turnsLeft === null || cur.turnsLeft === undefined ? '\u2014' : cur.turnsLeft) + ' turns');
 
@@ -460,7 +471,7 @@
           var build = document.createElement('div'); build.className = 'city-build'; build.textContent = (c.buildName || pretty(c.buildKey, 'building_')) + (c.buildTurnsLeft ? ' \u00B7 ' + c.buildTurnsLeft + 't' : '');
           card.appendChild(build);
           var bar = document.createElement('div'); bar.className = 'city-bar';
-          var fill = document.createElement('div'); fill.className = 'city-bar-fill'; fill.style.width = Math.max(0, Math.min(100, Number(c.buildProgressPct) || 0)) + '%';
+          var fill = document.createElement('div'); fill.className = 'city-bar-fill'; fill.style.transform = 'scaleX(' + (Math.max(0, Math.min(100, Number(c.buildProgressPct) || 0)) / 100) + ')'; fill.style.transformOrigin = 'left center';
           bar.appendChild(fill); card.appendChild(bar);
           var stats = document.createElement('div'); stats.className = 'city-stats';
           stats.innerHTML = '<span>F+' + (c.foodNet || 0) + '</span><span>H+' + (c.hammersNet || 0) + '</span><span>C+' + (c.commerceNet || 0) + '</span>';
@@ -504,7 +515,7 @@
         card.appendChild(odds);
         var bar = document.createElement('div'); bar.className = 'gp-bar';
         var fill = document.createElement('div'); fill.className = 'gp-bar-fill';
-        fill.style.width = Math.min(100, total || 0) + '%';
+        fill.style.transform = 'scaleX(' + (Math.min(100, total || 0) / 100) + ')'; fill.style.transformOrigin = 'left center';
         bar.appendChild(fill); card.appendChild(bar);
         container.appendChild(card);
       }
@@ -590,7 +601,7 @@
     var ggFill = byId('gg-fill');
     var cur = Number(mil.greatGeneralXpCurrent) || 0;
     var tgt = Number(mil.greatGeneralXpTarget) || 0;
-    if (ggFill) ggFill.style.width = (tgt > 0 ? Math.min(100, (cur / tgt) * 100) : 0) + '%';
+    if (ggFill) ggFill.style.transform = 'scaleX(' + (tgt > 0 ? Math.min(1, cur / tgt) : 0) + ')';
     setText(byId('gg-text'), cur + ' / ' + (tgt || '\u2014') + ' XP');
     setText(byId('ww-level'), mil.warWearinessLevel);
     var ledger = byId('war-ledger');

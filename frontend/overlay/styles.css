@@ -494,7 +494,7 @@ html, body {
 .slider-row { display: flex; align-items: center; gap: 6px; height: 14px; margin-bottom: 1px; }
 .slider-label { flex: 0 0 62px; font-size: 13px; color: var(--muted); }
 .slider-bar { flex: 1 1 auto; height: 8px; background: #1D2636; border-radius: 4px; overflow: hidden; }
-.slider-fill { height: 100%; width: 0%; border-radius: 4px; transition: width 400ms ease; }
+.slider-fill { height: 100%; width: 100%; border-radius: 4px; transform: scaleX(0); transform-origin: left center; transition: transform 400ms ease; will-change: transform; }
 .slider-fill.sci { background: var(--science); }
 .slider-fill.gold { background: var(--treasury); }
 .slider-fill.cul { background: var(--culture); }
@@ -514,7 +514,7 @@ html, body {
 .tech-current { padding: 4px 6px; border: 1px solid var(--divider); border-radius: 4px; background: #101823; }
 .tech-name { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
 .tech-bar { height: 8px; background: #1D2636; border-radius: 4px; overflow: hidden; }
-.tech-fill { height: 100%; width: 0%; background: var(--science); border-radius: 4px; transition: width 400ms ease; }
+.tech-fill { height: 100%; width: 100%; background: var(--science); border-radius: 4px; transform: scaleX(0); transform-origin: left center; transition: transform 400ms ease; will-change: transform; }
 .tech-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 3px; }
 .tech-recent { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; color: var(--text); }
 .tech-recent li { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -558,7 +558,7 @@ html, body {
 .city-pop { font-size: 12px; color: var(--science); }
 .city-build { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .city-bar { height: 6px; background: #1D2636; border-radius: 3px; overflow: hidden; margin: 2px 0; }
-.city-bar-fill { height: 100%; background: var(--gold); border-radius: 3px; }
+.city-bar-fill { height: 100%; width: 100%; background: var(--gold); border-radius: 3px; transform: scaleX(0); transform-origin: left center; transition: transform 400ms ease; }
 .city-stats { display: flex; gap: 6px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
 .city-stats span { white-space: nowrap; }
 .city-delta { font-size: 11px; }
@@ -574,7 +574,7 @@ html, body {
 .gp-odds { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
 .gp-odd { font-size: 11px; padding: 1px 4px; border: 1px solid var(--divider); border-radius: 2px; background: #1D2636; }
 .gp-bar { height: 6px; background: #1D2636; border-radius: 3px; overflow: hidden; margin-top: 3px; }
-.gp-bar-fill { height: 100%; background: var(--science); border-radius: 3px; }
+.gp-bar-fill { height: 100%; width: 100%; background: var(--science); border-radius: 3px; transform: scaleX(0); transform-origin: left center; transition: transform 400ms ease; }
 .wip-card { padding: 4px 6px; border: 1px solid var(--divider); border-radius: 4px; background: #101823; margin-bottom: 4px; font-size: 13px; }
 .wip-name { font-weight: 600; }
 .wip-meta { font-size: 11px; color: var(--muted); }
@@ -595,4 +595,4 @@ html, body {
 .mil-ratio-val.bad { color: var(--alert); }
 .mil-ratio-val.none { color: var(--muted); }
 .gg-bar { height: 10px; background: #1D2636; border-radius: 5px; overflow: hidden; margin-top: 4px; }
-.gg-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--gold), var(--production)); border-radius: 5px; transition: width 400ms ease; }
+.gg-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--gold), var(--production)); border-radius: 5px; transform: scaleX(0); transform-origin: left center; transition: transform 400ms ease; will-change: transform; }

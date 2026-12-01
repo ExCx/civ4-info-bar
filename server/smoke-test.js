@@ -266,6 +266,42 @@ async function main() {
       )
     );
     console.log('  OK: POST /api/goals persists atomically and broadcasts to the overlay');
+
+    /* ------------------------------------------------------------------ */
+    /* Phase 5: HTTP triggers (Stream Deck / AutoHotkey)                   */
+    /* ------------------------------------------------------------------ */
+
+    const pinRes = await fetch(base + '/api/slide/pin/2', { method: 'POST' });
+    assert(pinRes.status === 200, 'pin endpoint returned ' + pinRes.status);
+    const pinned = await pinRes.json();
+    assert(pinned.ok && pinned.pinnedSlide === 2, 'pin did not set slide 2');
+
+    const nextRes = await fetch(base + '/api/slide/next', { method: 'POST' });
+    assert(nextRes.status === 200, 'next endpoint returned ' + nextRes.status);
+    const advanced = await nextRes.json();
+    assert(advanced.ok && typeof advanced.advanceNonce === 'number', 'next did not bump nonce');
+
+    const togRes = await fetch(base + '/api/rotation/toggle', { method: 'POST' });
+    assert(togRes.status === 200, 'toggle endpoint returned ' + togRes.status);
+    const toggled = await togRes.json();
+    assert(toggled.ok && typeof toggled.pauseRotation === 'boolean', 'toggle did not flip pause');
+
+    // invalid pin
+    const badPin = await fetch(base + '/api/slide/pin/9', { method: 'POST' });
+    assert(badPin.status === 400, 'invalid pin should be 400, got ' + badPin.status);
+
+    const goalsAfter = await (await fetch(base + '/api/goals')).json();
+    assert(goalsAfter.goals.uiOverrides.pinnedSlide === null, 'next did not unpin');
+    assert(goalsAfter.goals.uiOverrides.advanceNonce === advanced.advanceNonce, 'nonce not persisted');
+    console.log('  OK: HTTP trigger endpoints (pin/next/toggle) work and persist');
+
+    /* ------------------------------------------------------------------ */
+    /* Phase 5: system health strip data                                   */
+    /* ------------------------------------------------------------------ */
+    const health2 = await (await fetch(base + '/health')).json();
+    assert(typeof health2.clients === 'number', 'health missing clients');
+    assert(health2.assets && typeof health2.assets.missing === 'number', 'health missing asset count');
+    console.log('  OK: /health exposes clients + asset summary for the health strip');
   } catch (error) {
     console.error(logs);
     throw error;

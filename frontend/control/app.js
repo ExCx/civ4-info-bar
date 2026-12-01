@@ -42,6 +42,12 @@
     factWrite: byId('fact-write'),
     assetSummary: byId('asset-summary'),
     footerState: byId('footer-state'),
+    hsClients: byId('hs-clients'),
+    hsTurn: byId('hs-turn'),
+    hsWrite: byId('hs-write'),
+    hsCampaign: byId('hs-campaign'),
+    hsMissing: byId('hs-missing'),
+    hsWatcher: byId('hs-watcher'),
   };
 
   function emptyGoals() {
@@ -520,17 +526,48 @@
       (parts.length ? ' \u00B7 ' + parts.join(', ') : '');
   }
 
+  function renderHealthStrip() {
+    var health = state.health;
+    var payload = state.payload;
+    var snapshot = payload && payload.snapshot;
+    var status = (payload && payload.status) || {};
+    var assets = state.assets;
+
+    var clients = (status.clients !== undefined) ? status.clients : (health && health.clients);
+    clients = clients || 0;
+    setText(nodes.hsClients, clients + (clients === 1 ? ' client' : ' clients'));
+    if (nodes.hsClients) nodes.hsClients.className = 'health-value ' + (clients > 0 ? 'ok' : 'warn');
+
+    var turn = status.lastTurn;
+    if (turn === null || turn === undefined) turn = (snapshot && snapshot.meta) ? snapshot.meta.turn : null;
+    setText(nodes.hsTurn, turn === null || turn === undefined ? '\u2014' : 'Turn ' + turn);
+
+    var lastWrite = status.lastWriteAt || (health && health.watcher && health.watcher.lastWriteAt);
+    setText(nodes.hsWrite, timeAgo(lastWrite));
+
+    var campaign = (snapshot && snapshot.meta) ? snapshot.meta.campaignId : null;
+    setText(nodes.hsCampaign, campaign || '\u2014');
+
+    var missing = assets ? (assets.missing || 0) : null;
+    setText(nodes.hsMissing, missing === null ? '\u2014' : (missing + ' missing'));
+    if (nodes.hsMissing) nodes.hsMissing.className = 'health-value ' + (missing === 0 ? 'ok' : (missing > 0 ? 'warn' : ''));
+
+    var watcherStatus = (health && health.watcher) ? health.watcher.status : 'offline';
+    setText(nodes.hsWatcher, watcherStatus);
+    if (nodes.hsWatcher) nodes.hsWatcher.className = 'health-value ' + (watcherStatus === 'watching' ? 'ok' : 'warn');
+  }
+
   function loadHealth() {
     return fetch('/health', { cache: 'no-store' })
       .then(function (response) { return response.ok ? response.json() : null; })
-      .then(function (body) { state.health = body; renderWatcherPill(); renderFacts(); })
+      .then(function (body) { state.health = body; renderWatcherPill(); renderFacts(); renderHealthStrip(); })
       .catch(function () { state.health = null; renderWatcherPill(); });
   }
 
   function loadAssets() {
     return fetch('/api/assets', { cache: 'no-store' })
       .then(function (response) { return response.ok ? response.json() : null; })
-      .then(function (body) { state.assets = body; renderAssets(); })
+      .then(function (body) { state.assets = body; renderAssets(); renderHealthStrip(); })
       .catch(function () { state.assets = null; renderAssets(); });
   }
 
@@ -561,6 +598,7 @@
         state.payload = body;
         renderFacts();
         renderWatcherPill();
+        renderHealthStrip();
       })
       .catch(function () { /* the WebSocket will retry */ });
   }
@@ -575,6 +613,7 @@
       state.payload = payload;
       renderFacts();
       renderWatcherPill();
+      renderHealthStrip();
       if (payload.type === 'snapshot' && payload.goals && !isDirty() && !state.saving) {
         // Another operator (or the game) changed goals: follow along.
         var incoming = goalsKey(payload.goals);
