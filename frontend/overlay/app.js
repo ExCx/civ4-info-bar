@@ -232,6 +232,18 @@
       }
     }
     if (parts.length === 0) {
+      var snap = payload.snapshot || {};
+      var meta = snap.meta || {};
+      var ident = snap.identity || {};
+      var tech = snap.tech || {};
+      var cur = tech.current || {};
+      if (meta.turn !== undefined && meta.turn !== null) parts.push({ text: 'Turn ' + meta.turn + (meta.yearText ? ' \u00B7 ' + meta.yearText : ''), highlight: false });
+      if (ident.leaderName) parts.push({ text: ident.leaderName + (ident.civName ? ' \u00B7 ' + ident.civName : ''), highlight: false });
+      if (cur.techName || cur.techKey) parts.push({ text: 'Researching ' + (cur.techName || cur.techKey) + (cur.progressPct !== undefined ? ' \u00B7 ' + cur.progressPct + '%' : ''), highlight: false });
+      var mil = snap.military || {};
+      if (mil.isAtWar) parts.push({ text: 'AT WAR', highlight: true });
+    }
+    if (parts.length === 0) {
       parts.push({ text: 'CIV IV INFO BAR \u00B7 LEFT ANCHOR ONLINE', highlight: false });
       parts.push({ text: 'Strategic goals update live from /control', highlight: false });
     }
@@ -239,7 +251,8 @@
     if (key === state.chyronKey || !nodes.chyronTrack) return;
     state.chyronKey = key;
     while (nodes.chyronTrack.firstChild) nodes.chyronTrack.removeChild(nodes.chyronTrack.firstChild);
-    for (var copy = 0; copy < 2; copy += 1) {
+    var COPIES = 6;
+    for (var copy = 0; copy < COPIES; copy += 1) {
       for (var p = 0; p < parts.length; p += 1) {
         var span = document.createElement('span');
         span.className = 'chyron-item' + (parts[p].highlight ? ' highlight' : '');
@@ -247,11 +260,10 @@
         nodes.chyronTrack.appendChild(span);
       }
     }
-    var half = nodes.chyronTrack.scrollWidth / 2;
-    if (half > 0) nodes.chyronTrack.style.animationDuration = Math.max(18, half / 50).toFixed(2) + 's';
-    nodes.chyronTrack.style.animation = 'none';
-    void nodes.chyronTrack.offsetWidth;
-    nodes.chyronTrack.style.animation = '';
+    var oneSet = nodes.chyronTrack.scrollWidth / COPIES;
+    if (oneSet > 0) nodes.chyronTrack.style.animationDuration = Math.max(18, oneSet / 50).toFixed(2) + 's';
+    // Keep the running animation phase so new text flows in from the
+    // right edge instead of popping in mid-track.
   }
 
   /* ---------------- Economy slide ---------------- */
