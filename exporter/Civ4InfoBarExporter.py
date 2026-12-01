@@ -1545,7 +1545,10 @@ def _collect_cities():
         except:
             build_pct = 0
         try:
-            build_turns = int(c.getProductionTurnsLeft())
+            bt = int(c.getProductionTurnsLeft())
+            if bt < 0 or bt > 1000:
+                bt = None
+            build_turns = bt
         except:
             build_turns = None
 
@@ -1555,7 +1558,7 @@ def _collect_cities():
         try:
             food_net = int(c.getYieldRate(YieldTypes.YIELD_FOOD))
             hammers_net = int(c.getYieldRate(YieldTypes.YIELD_PRODUCTION))
-            commerce_net = int(c.getCommerceRate(CommerceTypes.COMMERCE_RESEARCH)) + int(c.getCommerceRate(CommerceTypes.COMMERCE_GOLD)) + int(c.getCommerceRate(CommerceTypes.COMMERCE_CULTURE)) + int(c.getCommerceRate(CommerceTypes.COMMERCE_ESPIONAGE))
+            commerce_net = int(c.getYieldRate(YieldTypes.YIELD_COMMERCE))
         except:
             pass
 

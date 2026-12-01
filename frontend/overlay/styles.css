@@ -528,7 +528,7 @@ html, body {
 .rival-card.plotting { border-left-color: var(--alert); }
 .rival-card.neighbor { border-left-color: var(--science); }
 .rival-head { display: flex; align-items: center; gap: 6px; }
-.rival-portrait { width: 30px; height: 30px; border-radius: 3px; object-fit: cover; border: 1px solid var(--divider); }
+.rival-portrait { width: 46px; height: 100%; border-radius: 3px; object-fit: cover; border: 1px solid var(--divider); }
 .rival-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rival-civ { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rival-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }

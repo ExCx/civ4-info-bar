@@ -346,9 +346,9 @@
       head.appendChild(nameWrap);
       card.appendChild(head);
       var meta = document.createElement('div'); meta.className = 'rival-meta';
-      var score = document.createElement('span'); score.textContent = 'Score ' + (r.score === null || r.score === undefined ? '\u2014' : r.score) + (r.scoreRank ? ' (#' + r.scoreRank + ')' : '');
+      var rank = document.createElement('span'); rank.textContent = r.scoreRank ? 'Rank #' + r.scoreRank : '';
       var att = document.createElement('span'); att.className = 'rival-attitude ' + (r.attitude || ''); att.textContent = r.attitude || '\u2014';
-      meta.appendChild(score); meta.appendChild(att);
+      meta.appendChild(rank); meta.appendChild(att);
       card.appendChild(meta);
       var badges = document.createElement('div'); badges.className = 'rival-badges';
       if (r.isAtWar) { var b = document.createElement('span'); b.className = 'rival-badge'; b.textContent = 'AT WAR'; b.style.color = 'var(--alert)'; badges.appendChild(b); }
@@ -468,13 +468,15 @@
           card.appendChild(role);
           var pop = document.createElement('div'); pop.className = 'city-pop'; pop.textContent = 'Pop ' + (c.population === null || c.population === undefined ? '\u2014' : c.population);
           card.appendChild(pop);
-          var build = document.createElement('div'); build.className = 'city-build'; build.textContent = (c.buildName || pretty(c.buildKey, 'building_')) + (c.buildTurnsLeft ? ' \u00B7 ' + c.buildTurnsLeft + 't' : '');
+          var build = document.createElement('div'); build.className = 'city-build';
+          var bt = (c.buildTurnsLeft && c.buildTurnsLeft < 1000) ? c.buildTurnsLeft : null;
+          build.textContent = (c.buildName || pretty(c.buildKey, 'building_')) + (bt ? ' \u00B7 ' + bt + 't' : '');
           card.appendChild(build);
           var bar = document.createElement('div'); bar.className = 'city-bar';
           var fill = document.createElement('div'); fill.className = 'city-bar-fill'; fill.style.transform = 'scaleX(' + (Math.max(0, Math.min(100, Number(c.buildProgressPct) || 0)) / 100) + ')'; fill.style.transformOrigin = 'left center';
           bar.appendChild(fill); card.appendChild(bar);
           var stats = document.createElement('div'); stats.className = 'city-stats';
-          stats.innerHTML = '<span>F+' + (c.foodNet || 0) + '</span><span>H+' + (c.hammersNet || 0) + '</span><span>C+' + (c.commerceNet || 0) + '</span>';
+          stats.innerHTML = '<span>\uD83C\uDF3E ' + (c.foodNet || 0) + '</span><span>\u2692 ' + (c.hammersNet || 0) + '</span><span>\uD83D\uDCB0 ' + (c.commerceNet || 0) + '</span>';
           card.appendChild(stats);
           var delta = document.createElement('div'); delta.className = 'city-delta ' + ((c.happyDelta || 0) >= 0 ? 'pos' : 'neg');
           delta.textContent = 'Happy ' + (c.happyDelta >= 0 ? '+' : '') + (c.happyDelta || 0) + ' \u00B7 Health ' + (c.healthDelta >= 0 ? '+' : '') + (c.healthDelta || 0) + (c.whipAngerTurns ? ' \u00B7 whip ' + c.whipAngerTurns + 't' : '');
