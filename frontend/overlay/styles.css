@@ -44,7 +44,7 @@ html, body {
 /* Era name, pinned to the top-right corner of the left panel */
 .era-name {
   position: absolute;
-  top: 6px;
+  top: 2px;
   right: 8px;
   max-width: 150px;
   padding: 1px 6px;
@@ -81,8 +81,9 @@ html, body {
   align-items: center;
   width: 540px;
   height: 68px;
-  padding: 6px 8px;
+  padding: 0 8px 6px 8px;
   border-bottom: 1px solid var(--divider);
+  align-items: flex-start;
 }
 
 .portrait {
@@ -434,7 +435,7 @@ html, body {
 .slide {
   position: absolute;
   inset: 0;
-  padding: 6px 16px;
+  padding: 0 16px;
   opacity: 0;
   transform: translateX(12px);
   transition: transform 400ms ease, opacity 400ms ease;
