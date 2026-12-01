@@ -430,7 +430,7 @@ html, body {
 .slide-dots .dot.active { background: var(--gold); }
 .stage-label { font-size: 14px; color: var(--muted); letter-spacing: 1px; }
 
-.stage-body { position: absolute; left: 0; top: 6px; width: 1180px; height: 178px; }
+.stage-body { position: absolute; left: 0; top: 0; width: 1180px; height: 184px; }
 .slide {
   position: absolute;
   inset: 0;
