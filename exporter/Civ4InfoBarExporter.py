@@ -763,6 +763,8 @@ def _collect_golden_age():
 # Phase 3 module-level state (minimal, bounded; not turn history/sparklines).
 _KNOWN_TECHS = []
 _RECENT_TECHS = []
+_PREV_RESEARCH = None
+_LAST_TURN = None
 
 
 def _met_player_ids(gc, game, player):
@@ -934,6 +936,75 @@ def _collect_economy():
     }
 
 
+
+
+def _recent_techs_path():
+    try:
+        return os.path.join(LIVE_DATA_DIR, "recent_techs.json")
+    except:
+        return None
+
+
+def _load_recent_techs():
+    global _RECENT_TECHS
+    path = _recent_techs_path()
+    if not path:
+        return
+    try:
+        import os as _os
+        if not _os.path.exists(path):
+            return
+        f = open(path, "r")
+        raw = f.read()
+        f.close()
+        # Tiny parser: expect {"techs":[int,...]}
+        idx = raw.find('"techs"')
+        if idx < 0:
+            return
+        start = raw.find('[', idx)
+        end = raw.find(']', start)
+        if start < 0 or end < 0:
+            return
+        nums = raw[start+1:end].split(',')
+        for n in nums:
+            n = n.strip()
+            if n:
+                try:
+                    ti = int(n)
+                    if ti not in _RECENT_TECHS:
+                        _RECENT_TECHS.append(ti)
+                except:
+                    pass
+        while len(_RECENT_TECHS) > 3:
+            _RECENT_TECHS.pop()
+    except:
+        pass
+
+
+def _save_recent_techs():
+    path = _recent_techs_path()
+    if not path:
+        return
+    try:
+        import os as _os
+        dname = os.path.dirname(path)
+        if dname and not _os.path.exists(dname):
+            try:
+                _os.makedirs(dname)
+            except:
+                pass
+    except:
+        pass
+    try:
+        f = open(path, "w")
+        parts = []
+        for x in _RECENT_TECHS:
+            parts.append(str(x))
+        f.write('{"techs":[' + ",".join(parts) + ']}')
+        f.close()
+    except:
+        pass
+
 def _collect_tech():
     global _KNOWN_TECHS, _RECENT_TECHS
     gc = _context()
@@ -984,6 +1055,34 @@ def _collect_tech():
         except:
             continue
 
+    global _PREV_RESEARCH, _LAST_TURN
+    # Detect save reload: turn went backwards.
+    try:
+        cur_turn = int(_context().getGame().getGameTurn())
+    except:
+        cur_turn = None
+    if cur_turn is not None and _LAST_TURN is not None and cur_turn < _LAST_TURN:
+        _KNOWN_TECHS[:] = []
+        _RECENT_TECHS[:] = []
+        _PREV_RESEARCH = None
+    if cur_turn is not None:
+        _LAST_TURN = cur_turn
+
+    # Persist recent techs across sessions.
+    _load_recent_techs()
+
+    # Detect a just-completed research: previous research tech is now known.
+    try:
+        if _PREV_RESEARCH is not None and _PREV_RESEARCH >= 0:
+            if team is not None and team.hasTech(_PREV_RESEARCH):
+                if _PREV_RESEARCH not in _RECENT_TECHS:
+                    _RECENT_TECHS.insert(0, _PREV_RESEARCH)
+                while len(_RECENT_TECHS) > 3:
+                    _RECENT_TECHS.pop()
+    except:
+        pass
+
+    # Diff-based detection for traded/acquired techs.
     new_acquired = []
     for ti in now_known:
         if _KNOWN_TECHS and ti not in _KNOWN_TECHS:
@@ -994,7 +1093,19 @@ def _collect_tech():
                 _RECENT_TECHS.insert(0, ti)
         while len(_RECENT_TECHS) > 3:
             _RECENT_TECHS.pop()
-    _KNOWN_TECHS = now_known
+
+    if not _KNOWN_TECHS:
+        _KNOWN_TECHS[:] = list(now_known)
+    else:
+        _KNOWN_TECHS[:] = list(now_known)
+
+    try:
+        current_research = int(player.getCurrentResearch())
+    except:
+        current_research = -1
+    _PREV_RESEARCH = current_research
+
+    _save_recent_techs()
 
     recent_completed = []
     for ti in _RECENT_TECHS:
@@ -1830,26 +1941,19 @@ def _collect_military():
 
     unit_counts = {}
     try:
-        num_classes = int(gc.getNumUnitClassInfos())
+        (u, it) = player.firstUnit(False)
+        while u is not None:
+            try:
+                ut = int(u.getUnitType())
+                info = gc.getUnitInfo(ut)
+                key = _slug(_type_of(info))
+                if key:
+                    unit_counts[key] = unit_counts.get(key, 0) + 1
+            except:
+                pass
+            (u, it) = player.nextUnit(it, False)
     except:
-        num_classes = 0
-    for uc in range(num_classes):
-        try:
-            count = int(player.getUnitClassCount(uc))
-        except:
-            count = 0
-        if count <= 0:
-            continue
-        try:
-            uclass = gc.getUnitClassInfo(uc)
-            default_unit = int(uclass.getDefaultUnit())
-            info = gc.getUnitInfo(default_unit)
-            key = _slug(_type_of(info))
-        except:
-            key = u""
-        if not key:
-            continue
-        unit_counts[key] = unit_counts.get(key, 0) + count
+        pass
     top_units = []
     for key, count in sorted(unit_counts.items(), key=lambda kv: kv[1], reverse=True)[:6]:
         top_units.append({"unitKey": key, "count": count})
