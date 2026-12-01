@@ -569,6 +569,25 @@ def _active_player(gc, game):
 # ---------------------------------------------------------------------------
 # Civics collector (AND2 has 8 civic categories, base BTS has 5)
 # ---------------------------------------------------------------------------
+
+def _iter_cities(player):
+    """Iterate a player's cities using firstCity/nextCity (Python 2.4 safe)."""
+    result = []
+    try:
+        (c, it) = player.firstCity(False)
+        while c is not None:
+            result.append(c)
+            (c, it) = player.nextCity(it, False)
+    except:
+        try:
+            for ci in range(int(player.getNumCities())):
+                cc = player.getCity(ci)
+                if cc is not None:
+                    result.append(cc)
+        except:
+            pass
+    return result
+
 def _collect_civics():
     gc = _context()
     game = gc.getGame()
@@ -868,7 +887,7 @@ def _collect_economy():
     except:
         current_gold = 0
     try:
-        net_gpt = int(player.getGoldPerTurn())
+        net_gpt = int(player.calculateGoldRate())
     except:
         net_gpt = 0
     runway = None
@@ -1113,7 +1132,7 @@ def _collect_diplomacy():
         except:
             continue
 
-        attitude = _attitude_name(player.AI_getAttitude(other.getID()))
+        attitude = _attitude_name(other.AI_getAttitude(player.getID()))
 
         is_at_war = False
         try:
@@ -1174,7 +1193,7 @@ def _collect_diplomacy():
             "leaderKey": lk,
             "leaderName": _safe_collect("diplo.leaderName", lambda o=other: _description(gc.getLeaderHeadInfo(o.getLeaderType())), u""),
             "civKey": _safe_collect("diplo.civKey", lambda o=other: _civ_key_of_player(o), u""),
-            "score": _safe_collect("diplo.score", lambda o=other: int(gc.getTeam(o.getTeam()).getTotalVictoryScore()), 0),
+            "score": _safe_collect("diplo.score", lambda o=other: int(gc.getGame().getPlayerScore(o.getID())), 0),
             "scoreRank": score_rank_map.get(int(pid)),
             "attitude": attitude,
             "isAtWar": is_at_war,
@@ -1267,10 +1286,7 @@ def _collect_demographics():
     except:
         my_gnp = 0
     try:
-        for ci in range(int(player.getNumCities())):
-            c = player.getCity(ci)
-            if c is None:
-                continue
+        for c in _iter_cities(player):
             my_mfg += int(c.getYieldRate(YieldTypes.YIELD_PRODUCTION))
             my_crop += int(c.getYieldRate(YieldTypes.YIELD_FOOD))
     except:
@@ -1308,10 +1324,7 @@ def _collect_demographics():
         rm = 0
         rc = 0
         try:
-            for ci in range(int(other.getNumCities())):
-                c = other.getCity(ci)
-                if c is None:
-                    continue
+            for c in _iter_cities(other):
                 rm += int(c.getYieldRate(YieldTypes.YIELD_PRODUCTION))
                 rc += int(c.getYieldRate(YieldTypes.YIELD_FOOD))
         except:
@@ -1367,7 +1380,7 @@ def _collect_demographics():
         })
 
     power_series_point = {
-        "score": _safe_collect("demo.score", lambda: int(gc.getTeam(player.getTeam()).getTotalVictoryScore()), 0),
+        "score": _safe_collect("demo.score", lambda: int(gc.getGame().getPlayerScore(player.getID())), 0),
         "gnp": my_gnp,
         "power": my_soldiers,
         "rivalScore": None,
@@ -1379,7 +1392,7 @@ def _collect_demographics():
         if not _can_see_demo(gc, player, other, see_mission):
             continue
         try:
-            seen_scores.append(int(gc.getTeam(other.getTeam()).getTotalVictoryScore()))
+            seen_scores.append(int(gc.getGame().getPlayerScore(other.getID())))
         except:
             continue
     if seen_scores:
@@ -1407,10 +1420,8 @@ def _collect_cities():
 
     cities_list = []
     try:
-        for ci in range(total):
-            c = player.getCity(ci)
-            if c is not None:
-                cities_list.append(c)
+        for c in _iter_cities(player):
+            cities_list.append(c)
     except:
         pass
 
@@ -1445,15 +1456,24 @@ def _collect_cities():
     if capital is not None:
         picks.append(capital)
     if cities_list:
-        top_prod = max(cities_list, key=_hammers)
+        if cities_list:
+            top_prod = sorted(cities_list, key=_hammers, reverse=True)[0]
+        else:
+            top_prod = None
         if top_prod not in picks:
             picks.append(top_prod)
     if cities_list:
-        top_sci = max(cities_list, key=_commerce)
+        if cities_list:
+            top_sci = sorted(cities_list, key=_commerce, reverse=True)[0]
+        else:
+            top_sci = None
         if top_sci not in picks:
             picks.append(top_sci)
     if cities_list:
-        top_gp = max(cities_list, key=_gp_rate)
+        if cities_list:
+            top_gp = sorted(cities_list, key=_gp_rate, reverse=True)[0]
+        else:
+            top_gp = None
         if top_gp not in picks and _gp_rate(top_gp) > 0:
             picks.append(top_gp)
     picks = picks[:4]
@@ -1475,11 +1495,11 @@ def _collect_cities():
         try:
             if capital is not None and c.getID() == capital.getID():
                 role_tag = u"capital"
-            elif cities_list and c is max(cities_list, key=_hammers):
+            elif cities_list and cities_list and c is sorted(cities_list, key=_hammers, reverse=True)[0]:
                 role_tag = u"production"
-            elif cities_list and c is max(cities_list, key=_commerce):
+            elif cities_list and c is sorted(cities_list, key=_commerce, reverse=True)[0]:
                 role_tag = u"science"
-            elif cities_list and c is max(cities_list, key=_gp_rate) and _gp_rate(c) > 0:
+            elif cities_list and c is sorted(cities_list, key=_gp_rate, reverse=True)[0] and _gp_rate(c) > 0:
                 role_tag = u"greatperson"
         except:
             role_tag = u"city"
@@ -1584,10 +1604,7 @@ def _collect_gp_and_wonders():
         return {}
     gp_candidates = []
     try:
-        for ci in range(int(player.getNumCities())):
-            c = player.getCity(ci)
-            if c is None:
-                continue
+        for c in _iter_cities(player):
             rate = 0
             try:
                 rate = int(c.getGreatPeopleRate())
@@ -1641,6 +1658,23 @@ def _collect_gp_and_wonders():
                     })
                 except:
                     continue
+            # Adjust rounding so odds sum to 100.
+            try:
+                total_pct = 0
+                for o in odds:
+                    total_pct += int(o.get("pct", 0))
+                if odds and total_pct != 100:
+                    diff = 100 - total_pct
+                    # add diff to the largest entry
+                    largest = 0
+                    largest_idx = 0
+                    for oi in range(len(odds)):
+                        if int(odds[oi].get("pct", 0)) >= largest:
+                            largest = int(odds[oi].get("pct", 0))
+                            largest_idx = oi
+                    odds[largest_idx]["pct"] = int(odds[largest_idx].get("pct", 0)) + diff
+            except:
+                pass
             name = u""
             try:
                 name = c.getName()
@@ -1663,10 +1697,7 @@ def _collect_gp_and_wonders():
 
     wonders_in_progress = []
     try:
-        for ci in range(int(player.getNumCities())):
-            c = player.getCity(ci)
-            if c is None:
-                continue
+        for c in _iter_cities(player):
             try:
                 bb = int(c.getProductionBuilding())
             except:
@@ -1711,9 +1742,8 @@ def _collect_gp_and_wonders():
                 continue
             has = False
             try:
-                for ci in range(int(player.getNumCities())):
-                    c = player.getCity(ci)
-                    if c is not None and int(c.getNumBuilding(bi)) > 0:
+                for c in _iter_cities(player):
+                    if int(c.getNumBuilding(bi)) > 0:
                         has = True
                         break
             except:
@@ -1781,17 +1811,17 @@ def _collect_military():
 
     unit_counts = {}
     try:
-        for ui_idx in range(int(player.getNumUnits())):
-            u = player.getUnit(ui_idx)
-            if u is None:
-                continue
+        (u, it) = player.firstUnit(False)
+        while u is not None:
             try:
                 ut = int(u.getUnitType())
                 info = gc.getUnitInfo(ut)
                 key = _slug(_type_of(info))
-                unit_counts[key] = unit_counts.get(key, 0) + 1
+                if key:
+                    unit_counts[key] = unit_counts.get(key, 0) + 1
             except:
-                continue
+                pass
+            (u, it) = player.nextUnit(it, False)
     except:
         pass
     top_units = []
