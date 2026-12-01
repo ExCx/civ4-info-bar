@@ -459,18 +459,23 @@ html, body {
   z-index: 5;
 }
 .chyron-track {
-  display: inline-flex;
+  /* Driven per-frame from app.js (translate3d only); see renderChyron. */
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
   white-space: nowrap;
   will-change: transform;
-  animation: chyron-scroll 40s linear infinite;
 }
-.chyron-item { padding-right: 60px; font-size: 16px; color: #F4E6C8; font-weight: 500; }
-.chyron-item.highlight { color: var(--gold); font-weight: 700; }
+.chyron-unit { display: inline-flex; align-items: center; flex: 0 0 auto; }
+.chyron-item { font-size: 16px; color: #F4E6C8; font-weight: 500; white-space: nowrap; }
+.chyron-item.highlight { font-weight: 700; }
+/* Random events (Event Log stories): the headline content of the chyron. */
+.chyron-item.story { font-weight: 600; font-style: italic; }
+.chyron-sep { flex: 0 0 auto; margin: 0 36px; font-size: 12px; color: var(--gold); opacity: 0.85; }
 
-@keyframes chyron-scroll {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
 
 @keyframes golden-pulse {
   0%, 100% { opacity: 0.25; }
@@ -484,12 +489,11 @@ html, body {
 
 @media (prefers-reduced-motion: reduce) {
   .civics-religion::before,
-  .civics-religion::after,
-  .chyron-track { animation: none !important; }
+  .civics-religion::after { animation: none !important; }
 }
 /* ---------------- Phase 3 slide content ---------------- */
 .subhead { font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--gold); margin: 4px 0 3px; }
-.econ-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; height: 125px; }
+.econ-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; height: 149px; } /* fills the stage below the title */
 .econ-col { min-width: 0; overflow: hidden; }
 .slider-row { display: flex; align-items: center; gap: 6px; height: 14px; margin-bottom: 1px; }
 .slider-label { flex: 0 0 62px; font-size: 13px; color: var(--muted); }
@@ -512,11 +516,11 @@ html, body {
 .yield-name { font-size: 10px; color: var(--muted); }
 .yield-chip span:last-child { font-size: 13px; font-weight: 700; }
 .tech-current { padding: 4px 6px; border: 1px solid var(--divider); border-radius: 4px; background: #101823; }
-.tech-name { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+.tech-name { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
 .tech-bar { height: 8px; background: #1D2636; border-radius: 4px; overflow: hidden; }
 .tech-fill { height: 100%; width: 100%; background: var(--science); border-radius: 4px; transform: scaleX(0); transform-origin: left center; transition: transform 400ms ease; will-change: transform; }
-.tech-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 3px; }
-.tech-recent { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; color: var(--text); }
+.tech-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.tech-recent { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--text); }
 .tech-recent li { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tech-recent li::before { content: "\2022"; color: var(--gold); margin-right: 5px; }
 .chip-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }

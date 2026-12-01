@@ -100,7 +100,7 @@
     "treasury": {
       "currentGold": 340,
       "netGpt": 12,
-      "runwayTurns": 28
+      "runwayTurns": null
     },
     "yields": {
       "beakers": 48,
@@ -128,6 +128,7 @@
     ]
   },
   "diplomacy": {
+    "rankedCount": 4,
     "rivals": [
       {
         "playerId": 1,
@@ -163,7 +164,7 @@
         "leaderName": "Bismarck",
         "civKey": "civ_german",
         "score": 640,
-        "scoreRank": 3,
+        "scoreRank": 4,
         "attitude": "Annoyed",
         "isAtWar": true,
         "isPlottingWar": false,

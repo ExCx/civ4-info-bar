@@ -894,10 +894,12 @@ def _collect_economy():
         net_gpt = int(player.calculateGoldRate())
     except:
         net_gpt = 0
+    # Runway = turns until the treasury hits zero at the current loss rate.
+    # Only meaningful while losing gold; null means the treasury isn't shrinking.
     runway = None
-    if net_gpt and net_gpt > 0:
+    if net_gpt < 0:
         try:
-            runway = int(current_gold / net_gpt)
+            runway = max(0, current_gold) // (-net_gpt)
         except:
             runway = None
 
@@ -1264,6 +1266,36 @@ def _collect_tech():
     }
 
 
+def _score_ranks(gc, game, player):
+    """Score rank among the active player + met civs (what the in-game
+    scoreboard shows). 1 = highest; ties share a rank (1, 2, 2, 4).
+
+    Returns ({playerId: rank}, number of ranked civs). Never uses the engine's
+    global getRankPlayer: it covers unmet civs (spoiler) and unused slots."""
+    entries = []
+    try:
+        me = int(player.getID())
+        entries.append((int(game.getPlayerScore(me)), me))
+    except:
+        pass
+    for pair in _met_player_ids(gc, game, player):
+        try:
+            entries.append((int(game.getPlayerScore(int(pair[0]))), int(pair[0])))
+        except:
+            continue
+    scores = []
+    for entry in entries:
+        scores.append(entry[0])
+    ranks = {}
+    for entry in entries:
+        higher = 0
+        for other in scores:
+            if other > entry[0]:
+                higher += 1
+        ranks[entry[1]] = higher + 1
+    return ranks, len(entries)
+
+
 def _collect_diplomacy():
     gc = _context()
     game = gc.getGame()
@@ -1276,19 +1308,7 @@ def _collect_diplomacy():
     except:
         active_team = None
 
-    score_rank_map = {}
-    try:
-        num_players = int(gc.getGame().getNumPlayers())
-    except:
-        num_players = 0
-    if num_players <= 0:
-        num_players = 64
-    for r in range(num_players):
-        try:
-            rp = gc.getGame().getRankPlayer(r)
-            score_rank_map[int(rp)] = r + 1
-        except:
-            continue
+    score_rank_map, ranked_count = _score_ranks(gc, game, player)
 
     # worst enemy name of active player
     worst_enemy_name = u""
@@ -1430,7 +1450,7 @@ def _collect_diplomacy():
             -(r.get("score") or 0),
         )
     rivals.sort(key=_priority)
-    return {"rivals": rivals}
+    return {"rivals": rivals, "rankedCount": ranked_count}
 
 
 def _see_demographics_mission(gc):
@@ -2142,17 +2162,35 @@ def _active_player_id():
         return -1
 
 
-def _flush_events():
-    """Write the buffered events to events.json and clear the buffers."""
+def _flush_events(turn_offset=0):
+    """Write the buffered events to events.json and clear the buffers.
+
+    turn_offset=1 is used by EndPlayerTurn: the engine fires it AFTER the
+    player's cities are processed (growth, builds, borders), and the player
+    reads that news in the game's log at the start of the NEXT turn, so the
+    batch is stamped with that turn."""
     if not ENABLED or not LIVE_DATA_DIR:
         _CHRONICLE_BUFFER[:] = []
         _COMBAT_DELTA_BUFFER[:] = []
         return False
     try:
+        # Random events (Event Log stories) come from the C++ DLL and never
+        # pass through Python's addMessage, so read them from the player's
+        # "events occurred" records instead. Prepend so they lead the batch.
+        batch_turn = _safe_collect("meta.turn", lambda: _collect_turn(_context().getGame()) + turn_offset, 0)
+        random_events = _safe_collect("randomEvents", lambda: _collect_random_events(batch_turn), [])
+        world_news = _safe_collect("worldNews", lambda: _collect_world_news(batch_turn), [])
+        if world_news:
+            random_events = random_events + world_news
+        if random_events:
+            _CHRONICLE_BUFFER[0:0] = random_events
+    except:
+        pass
+    try:
         payload = {
             "meta": {
                 "campaignId": _collect_campaign_id(),
-                "turn": _safe_collect("meta.turn", lambda: int(_context().getGame().getGameTurn()), 0),
+                "turn": _safe_collect("meta.turn", lambda: _collect_turn(_context().getGame()) + turn_offset, 0),
             },
             "chronicleEvents": list(_CHRONICLE_BUFFER),
             "combatDeltas": list(_COMBAT_DELTA_BUFFER),
@@ -2164,6 +2202,351 @@ def _flush_events():
     _CHRONICLE_BUFFER[:] = []
     _COMBAT_DELTA_BUFFER[:] = []
     return ok
+
+
+# ---------------------------------------------------------------------------
+# Random events (the long "story" entries in the in-game Event Log)
+# ---------------------------------------------------------------------------
+_RANDOM_EVENT_API_LOGGED = []
+
+
+def _key_or_blank(function):
+    try:
+        value = function()
+        if value is None:
+            return u""
+        return _to_unicode(value)
+    except:
+        return u""
+
+
+def _trigger_text_key_from_table(trigger, era):
+    table = None
+    try:
+        import Civ4InfoBarEventTexts
+        table = Civ4InfoBarEventTexts.TRIGGER_TEXTS
+    except:
+        table = None
+    if table is None:
+        if not _RANDOM_EVENT_API_LOGGED:
+            _RANDOM_EVENT_API_LOGGED.append(1)
+            _log("randomEvents: no getNumTexts and no Civ4InfoBarEventTexts table (re-run deploy.py); using event descriptions")
+        return None
+    try:
+        entries = table.get(str(trigger.getType()), ())
+    except:
+        entries = ()
+    era_type = u"NONE"
+    try:
+        if era >= 0:
+            era_type = _to_unicode(_context().getEraInfo(era).getType())
+    except:
+        era_type = u"NONE"
+    fallback = None
+    for entry in entries:
+        key = entry[0]
+        text_era = entry[1]
+        if text_era == "NONE" or text_era == era_type:
+            return key
+        if fallback is None:
+            fallback = key
+    return fallback
+
+
+def _trigger_text_key(trigger, era):
+    """First trigger text valid for the player's era (the engine picks one of
+    these at random; we can't see which, so take the first deterministic one).
+    Returns None when no text can be found."""
+    try:
+        count = int(trigger.getNumTexts())
+    except:
+        # The AND2 DLL doesn't expose getNumTexts/getText: use the table that
+        # deploy.py extracted from CIV4EventTriggerInfos.xml.
+        return _trigger_text_key_from_table(trigger, era)
+    fallback = None
+    for i in range(count):
+        try:
+            key = trigger.getText(i)
+        except:
+            continue
+        if not key:
+            continue
+        text_era = -1
+        try:
+            text_era = int(trigger.getTextEra(i))
+        except:
+            text_era = -1
+        if text_era == -1 or text_era == era:
+            return key
+        if fallback is None:
+            fallback = key
+    return fallback
+
+
+def _random_event_headline(gc, player, data, event_info):
+    trigger = None
+    try:
+        trigger = gc.getEventTriggerInfo(int(data.eTrigger))
+    except:
+        trigger = None
+    era = -1
+    try:
+        era = int(player.getCurrentEra())
+    except:
+        era = -1
+    key = None
+    if trigger is not None:
+        key = _trigger_text_key(trigger, era)
+    if key:
+        # Argument order mirrors CvPlayer::initTriggeredData in the SDK:
+        # %s1 other civ adj, %s2 city, %s3 unit, %s4 religion adj,
+        # %s5 building, %s6 other player's city, %s7 terrain, %s8 improvement,
+        # %s9 bonus, %s10 route, %s11 corporation.
+        city = None
+        try:
+            if int(data.iCityId) >= 0:
+                city = player.getCity(int(data.iCityId))
+        except:
+            city = None
+        plot = None
+        try:
+            if int(data.iPlotX) >= 0 and int(data.iPlotY) >= 0:
+                plot = CyMap().plot(int(data.iPlotX), int(data.iPlotY))
+        except:
+            plot = None
+        other = None
+        try:
+            if int(data.eOtherPlayer) >= 0:
+                other = gc.getPlayer(int(data.eOtherPlayer))
+        except:
+            other = None
+        args = (
+            _key_or_blank(lambda: other.getCivilizationAdjectiveKey()),
+            _key_or_blank(lambda: city.getNameKey()),
+            _key_or_blank(lambda: player.getUnit(int(data.iUnitId)).getNameKey()),
+            _key_or_blank(lambda: gc.getReligionInfo(int(data.eReligion)).getAdjectiveKey()),
+            _key_or_blank(lambda: gc.getBuildingInfo(int(data.eBuilding)).getTextKey()),
+            _key_or_blank(lambda: other.getCity(int(data.iOtherPlayerCityId)).getNameKey()),
+            _key_or_blank(lambda: gc.getTerrainInfo(int(plot.getTerrainType())).getTextKey()),
+            _key_or_blank(lambda: gc.getImprovementInfo(int(plot.getImprovementType())).getTextKey()),
+            _key_or_blank(lambda: gc.getBonusInfo(int(plot.getBonusType())).getTextKey()),
+            _key_or_blank(lambda: gc.getRouteInfo(int(plot.getRouteType())).getTextKey()),
+            _key_or_blank(lambda: gc.getCorporationInfo(int(data.eCorporation)).getTextKey()),
+        )
+        try:
+            text = _to_unicode(CyTranslator().getText(key, args))
+            if text and text.strip() and not text.startswith(u"TXT_KEY"):
+                return text
+        except:
+            pass
+    # Fallback: the event's own description.
+    try:
+        text = _description(event_info)
+        if text:
+            return text
+    except:
+        pass
+    return u""
+
+
+def _collect_random_events(batch_turn=None):
+    """Random events that fired for the active player this turn or last.
+
+    Stateless: every flush re-reads the engine's own records and reports
+    anything recent; the companion server dedupes repeated headlines.
+
+    Each event carries its own display turn so re-reports on later flushes
+    never look like new news: events fire in CvPlayer::doTurn at the end of
+    display turn D (raw iTurn = D - 1) and the player reads them on D + 1,
+    i.e. iTurn + 2, capped at the turn of the batch being written."""
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return []
+    active_id = int(game.getActivePlayer())
+    turn = int(game.getGameTurn())
+    result = []
+    seen = []
+    count = int(gc.getNumEventInfos())
+    for e in range(count):
+        try:
+            data = player.getEventOccured(e)
+        except:
+            continue
+        if data is None:
+            continue
+        try:
+            if int(data.iTurn) < turn - 1:
+                continue
+            if int(data.ePlayer) != active_id:
+                continue
+        except:
+            continue
+        try:
+            trigger_id = int(data.iId)
+        except:
+            trigger_id = -1
+        # Several events (choices) can share one trigger: report it once.
+        if trigger_id >= 0 and trigger_id in seen:
+            continue
+        seen.append(trigger_id)
+        headline = _random_event_headline(gc, player, data, gc.getEventInfo(e))
+        if headline:
+            news_turn = int(data.iTurn) + 2
+            if batch_turn is not None and batch_turn > 0 and news_turn > batch_turn:
+                news_turn = batch_turn
+            result.append({
+                "type": "randomEvent",
+                "headline": headline,
+                "isPlayerInvolved": True,
+                "turn": news_turn,
+            })
+    return result
+
+
+# ---------------------------------------------------------------------------
+# World news: other civs' random events ("A slave revolt has taken place in
+# the Persian city of Susa"). The engine sends these from C++ to every player
+# who has met that civ, so read the same engine records for met civs instead.
+# ---------------------------------------------------------------------------
+_WORLD_NEWS_EVENTS = []      # static: event indices whose trigger has world news
+_WORLD_NEWS_LOADED = []
+
+
+def _event_tables():
+    try:
+        import Civ4InfoBarEventTexts
+        return Civ4InfoBarEventTexts
+    except:
+        return None
+
+
+def _world_news_event_indices(gc):
+    if _WORLD_NEWS_LOADED:
+        return _WORLD_NEWS_EVENTS
+    _WORLD_NEWS_LOADED.append(1)
+    tables = _event_tables()
+    if tables is None:
+        _log("worldNews: no Civ4InfoBarEventTexts table (re-run deploy.py)")
+        return _WORLD_NEWS_EVENTS
+    try:
+        trigger_events = tables.TRIGGER_EVENTS
+    except:
+        return _WORLD_NEWS_EVENTS
+    for trigger_type in trigger_events.keys():
+        for event_type in trigger_events[trigger_type]:
+            try:
+                index = int(gc.getInfoTypeForString(event_type))
+            except:
+                index = -1
+            if index >= 0 and index not in _WORLD_NEWS_EVENTS:
+                _WORLD_NEWS_EVENTS.append(index)
+    return _WORLD_NEWS_EVENTS
+
+
+def _world_news_headline(gc, owner, data):
+    tables = _event_tables()
+    if tables is None:
+        return u""
+    try:
+        trigger_type = str(gc.getEventTriggerInfo(int(data.eTrigger)).getType())
+        keys = tables.WORLD_NEWS.get(trigger_type, ())
+    except:
+        keys = ()
+    if not keys:
+        return u""
+    city = None
+    try:
+        if int(data.iCityId) >= 0:
+            city = owner.getCity(int(data.iCityId))
+    except:
+        city = None
+    other = None
+    try:
+        if int(data.eOtherPlayer) >= 0:
+            other = gc.getPlayer(int(data.eOtherPlayer))
+    except:
+        other = None
+    # Argument order mirrors the engine's world-news text: %s1 civ adjective,
+    # %s2 city, %s3 religion adjective, %s4 other civ adjective,
+    # %s5 other civ's city, %s6 corporation.
+    args = (
+        _key_or_blank(lambda: owner.getCivilizationAdjectiveKey()),
+        _key_or_blank(lambda: city.getNameKey()),
+        _key_or_blank(lambda: gc.getReligionInfo(int(data.eReligion)).getAdjectiveKey()),
+        _key_or_blank(lambda: other.getCivilizationAdjectiveKey()),
+        _key_or_blank(lambda: other.getCity(int(data.iOtherPlayerCityId)).getNameKey()),
+        _key_or_blank(lambda: gc.getCorporationInfo(int(data.eCorporation)).getTextKey()),
+    )
+    try:
+        text = _to_unicode(CyTranslator().getText(keys[0], args))
+        if text and text.strip() and not text.startswith(u"TXT_KEY"):
+            return text
+    except:
+        pass
+    return u""
+
+
+def _collect_world_news(batch_turn=None):
+    """World news for events of civs the active player has met.
+
+    Same visibility rule as the engine: we must have met the civ the event
+    happened to, and the other civ involved (if any)."""
+    gc = _context()
+    game = gc.getGame()
+    player = _active_player(gc, game)
+    if player is None:
+        return []
+    events = _world_news_event_indices(gc)
+    if not events:
+        return []
+    turn = int(game.getGameTurn())
+    try:
+        my_team = gc.getTeam(int(player.getTeam()))
+    except:
+        return []
+    result = []
+    seen = []
+    for pair in _met_player_ids(gc, game, player):
+        pid = pair[0]
+        owner = pair[1]
+        for e in events:
+            try:
+                data = owner.getEventOccured(e)
+            except:
+                continue
+            if data is None:
+                continue
+            try:
+                if int(data.iTurn) < turn - 1 or int(data.ePlayer) != pid:
+                    continue
+                other_id = int(data.eOtherPlayer)
+            except:
+                continue
+            if other_id >= 0:
+                try:
+                    if not my_team.isHasMet(gc.getPlayer(other_id).getTeam()):
+                        continue
+                except:
+                    continue
+            ident = (pid, int(data.iId))
+            if ident in seen:
+                continue
+            seen.append(ident)
+            headline = _world_news_headline(gc, owner, data)
+            if not headline:
+                continue
+            news_turn = int(data.iTurn) + 2
+            if batch_turn is not None and batch_turn > 0 and news_turn > batch_turn:
+                news_turn = batch_turn
+            result.append({
+                "type": "randomEvent",
+                "headline": headline,
+                "isPlayerInvolved": False,
+                "turn": news_turn,
+            })
+    return result
 
 
 def _collect_campaign_id():
@@ -2334,7 +2717,8 @@ def _on_change_war(argsList):
         active_id = _active_player_id()
         active_team = -1
         try:
-            active_team = int(_context().getGame().getActivePlayer() and _context().getPlayer(active_id).getTeam())
+            if active_id >= 0:
+                active_team = int(_context().getPlayer(active_id).getTeam())
         except:
             active_team = -1
         if active_team < 0 or (int(iTeam) != active_team and int(iRivalTeam) != active_team):
@@ -2421,7 +2805,10 @@ def _on_city_built(argsList):
 
 def _on_city_acquired(argsList):
     try:
-        city = argsList[0]
+        # BTS signature: (iPreviousOwner, iNewOwner, pCity, bConquest, bTrade)
+        if len(argsList) < 3:
+            return
+        city = argsList[2]
         name = u""
         try:
             name = _unicode_type(city.getName())
@@ -2429,12 +2816,9 @@ def _on_city_acquired(argsList):
             name = u""
         new_owner = -1
         try:
-            if len(argsList) > 2:
-                new_owner = int(argsList[2])
-            else:
-                new_owner = int(city.getOwner())
+            new_owner = int(argsList[1])
         except:
-            new_owner = int(city.getOwner())
+            new_owner = -1
         active_id = _active_player_id()
         if active_id < 0 or new_owner != active_id:
             return
@@ -2445,7 +2829,18 @@ def _on_city_acquired(argsList):
 
 def _on_city_razed(argsList):
     try:
+        # BTS signature: (pCity, iPlayer) -- only report razes by the active
+        # player (anything else would leak rival activity).
         city = argsList[0]
+        razer = -1
+        try:
+            if len(argsList) > 1:
+                razer = int(argsList[1])
+        except:
+            razer = -1
+        active_id = _active_player_id()
+        if active_id < 0 or razer != active_id:
+            return
         name = u""
         try:
             name = _unicode_type(city.getName())
@@ -2490,7 +2885,7 @@ def _on_religion_founded(argsList):
         except:
             rname = u""
         try:
-            rname = _unicode_type(gc.getReligionInfo(int(iReligion)).getDescription())
+            rname = _unicode_type(_context().getReligionInfo(int(iReligion)).getDescription())
         except:
             rname = u""
         _CHRONICLE_BUFFER.append({"type": "religionFounded", "headline": u"Founded %s" % (rname,), "isPlayerInvolved": True})
@@ -2500,12 +2895,11 @@ def _on_religion_founded(argsList):
 
 def _on_religion_spread(argsList):
     try:
-        iReligion, iCity = argsList[0], argsList[1]
+        # BTS signature: (iReligion, iOwner, pSpreadCity)
+        iReligion = argsList[0]
         city = None
-        try:
-            city = gc.getGame().getCity(iCity)
-        except:
-            city = None
+        if len(argsList) > 2:
+            city = argsList[2]
         owner = -1
         try:
             if city is not None:
@@ -2519,7 +2913,7 @@ def _on_religion_spread(argsList):
             return
         rname = u""
         try:
-            rname = _unicode_type(gc.getReligionInfo(int(iReligion)).getDescription())
+            rname = _unicode_type(_context().getReligionInfo(int(iReligion)).getDescription())
         except:
             rname = u""
         cname = u""
@@ -2543,7 +2937,7 @@ def _on_corporation_founded(argsList):
             return
         cname = u""
         try:
-            cname = _unicode_type(gc.getCorporationInfo(int(iCorporation)).getDescription())
+            cname = _unicode_type(_context().getCorporationInfo(int(iCorporation)).getDescription())
         except:
             cname = u""
         _CHRONICLE_BUFFER.append({"type": "corporationFounded", "headline": u"Founded %s" % (cname,), "isPlayerInvolved": True})
@@ -2568,12 +2962,12 @@ def _on_unit_promoted(argsList):
             return
         uname = u""
         try:
-            uname = _description(gc.getUnitInfo(pUnit.getUnitType()))
+            uname = _description(_context().getUnitInfo(pUnit.getUnitType()))
         except:
             uname = u""
         pname = u""
         try:
-            pname = _description(gc.getPromotionInfo(iPromotion))
+            pname = _description(_context().getPromotionInfo(iPromotion))
         except:
             pname = u""
         _CHRONICLE_BUFFER.append({"type": "unitPromoted", "headline": u"%s promoted (%s)" % (uname, pname), "isPlayerInvolved": True})
@@ -2598,13 +2992,13 @@ def _on_unit_upgraded(argsList):
             return
         oname = u""
         try:
-            oname = _description(gc.getUnitInfo(pOldUnit.getUnitType()))
+            oname = _description(_context().getUnitInfo(pOldUnit.getUnitType()))
         except:
             oname = u""
         nname = u""
         try:
             if pNewUnit is not None:
-                nname = _description(gc.getUnitInfo(pNewUnit.getUnitType()))
+                nname = _description(_context().getUnitInfo(pNewUnit.getUnitType()))
             else:
                 nname = u""
         except:
@@ -2673,20 +3067,26 @@ def _on_first_contact(argsList):
         if active_id < 0:
             return
         try:
-            my_team = int(gc.getPlayer(active_id).getTeam())
+            my_team = int(_context().getPlayer(active_id).getTeam())
         except:
             return
         if iTeam != my_team and iHasMetTeam != my_team:
             return
+        if iTeam == my_team:
+            other_team = iHasMetTeam
+        else:
+            other_team = iTeam
+        if other_team < 0 or other_team == my_team:
+            return
         # Resolve leader name of the met team.
         leader_name = u"new civilization"
         try:
-            for pid in range(gc.getMAX_PLAYERS()):
-                p = gc.getPlayer(pid)
+            for pid in range(_context().getMAX_PLAYERS()):
+                p = _context().getPlayer(pid)
                 if p is None:
                     continue
-                if int(p.getTeam()) == iTeam and p.isAlive():
-                    leader_name = _description(gc.getLeaderHeadInfo(p.getLeaderType()))
+                if int(p.getTeam()) == other_team and p.isAlive():
+                    leader_name = _description(_context().getLeaderHeadInfo(p.getLeaderType()))
                     break
         except:
             pass
@@ -2723,16 +3123,19 @@ def _on_improvement_built(argsList):
             iY = int(argsList[2])
         else:
             iY = -1
-        if len(argsList) > 3:
-            iPlayer = int(argsList[3])
-        else:
+        # BTS signature is (iImprovement, iX, iY) with no player: use the
+        # plot owner instead.
+        iPlayer = -1
+        try:
+            iPlayer = int(CyMap().plot(iX, iY).getOwner())
+        except:
             iPlayer = -1
         active_id = _active_player_id()
         if active_id < 0 or iPlayer != active_id:
             return
         iname = u""
         try:
-            iname = _description(gc.getImprovementInfo(iImprovement))
+            iname = _description(_context().getImprovementInfo(iImprovement))
         except:
             iname = u""
         _CHRONICLE_BUFFER.append({"type": "improvementBuilt", "headline": u"Built %s" % (iname,), "isPlayerInvolved": True})
@@ -2757,7 +3160,7 @@ def _on_project_built(argsList):
             return
         pname = u""
         try:
-            pname = _description(gc.getProjectInfo(iProject))
+            pname = _description(_context().getProjectInfo(iProject))
         except:
             pname = u""
         _CHRONICLE_BUFFER.append({"type": "projectBuilt", "headline": u"Completed %s" % (pname,), "isPlayerInvolved": True})
@@ -2779,22 +3182,29 @@ def _on_vassal_state(argsList):
             bVassal = bool(argsList[2])
         else:
             bVassal = True
+        # BTS signature: (iMasterTeam, iVassalTeam, bVassal) -- TEAM ids.
         active_id = _active_player_id()
         if active_id < 0:
             return
+        try:
+            my_team = int(_context().getPlayer(active_id).getTeam())
+        except:
+            return
         # Only log if we are involved.
-        if iMaster != active_id and iVassal != active_id:
+        if iMaster != my_team and iVassal != my_team:
             return
         vname = u"vassal"
         mname = u"master"
         try:
             if iVassal >= 0:
-                vname = _description(gc.getLeaderHeadInfo(gc.getPlayer(iVassal).getLeaderType()))
+                vleader = _context().getTeam(iVassal).getLeaderID()
+                vname = _description(_context().getLeaderHeadInfo(_context().getPlayer(vleader).getLeaderType()))
         except:
             pass
         try:
             if iMaster >= 0:
-                mname = _description(gc.getLeaderHeadInfo(gc.getPlayer(iMaster).getLeaderType()))
+                mleader = _context().getTeam(iMaster).getLeaderID()
+                mname = _description(_context().getLeaderHeadInfo(_context().getPlayer(mleader).getLeaderType()))
         except:
             pass
         if bVassal:
@@ -2820,7 +3230,7 @@ def _on_player_change_state_religion(argsList):
             return
         rname = u""
         try:
-            rname = _unicode_type(gc.getReligionInfo(iNewReligion).getDescription())
+            rname = _unicode_type(_context().getReligionInfo(iNewReligion).getDescription())
         except:
             rname = u""
         _CHRONICLE_BUFFER.append({"type": "stateReligion", "headline": u"State religion changed to %s" % (rname,), "isPlayerInvolved": True})
@@ -2848,7 +3258,7 @@ def _on_unit_built(argsList):
         # Only log special units: slaves, heroes, etc.
         uname = u""
         try:
-            uname = _description(gc.getUnitInfo(unit.getUnitType()))
+            uname = _description(_context().getUnitInfo(unit.getUnitType()))
         except:
             uname = u""
         low = uname.lower()
@@ -2864,25 +3274,20 @@ def _on_unit_killed(argsList):
             pUnit = argsList[0]
         else:
             pUnit = None
-        if len(argsList) > 1:
-            pKiller = argsList[1]
-        else:
-            pKiller = None
         if pUnit is None:
             return
+        # BTS signature: (pUnit, iAttacker) -- iAttacker is a PLAYER id.
+        killer_owner = -1
+        try:
+            if len(argsList) > 1:
+                killer_owner = int(argsList[1])
+        except:
+            killer_owner = -1
         owner = -1
         try:
             owner = int(pUnit.getOwner())
         except:
             owner = -1
-        killer_owner = -1
-        try:
-            if pKiller is not None:
-                killer_owner = int(pKiller.getOwner())
-            else:
-                killer_owner = -1
-        except:
-            killer_owner = -1
         active_id = _active_player_id()
         # Log if our unit was killed or we killed an enemy unit.
         if active_id < 0:
@@ -2890,7 +3295,7 @@ def _on_unit_killed(argsList):
         if owner == active_id or killer_owner == active_id:
             uname = u""
             try:
-                uname = _description(gc.getUnitInfo(pUnit.getUnitType()))
+                uname = _description(_context().getUnitInfo(pUnit.getUnitType()))
             except:
                 uname = u""
             if owner == active_id:
@@ -2936,7 +3341,7 @@ def onEndPlayerTurn(argsList):
     except:
         _log("onEndPlayerTurn failed: %s" % _exc_text())
     try:
-        _flush_events()
+        _flush_events(1)
     except:
         _log("flushEvents failed: %s" % _exc_text())
 
@@ -2959,8 +3364,28 @@ def onKbdEvent(argsList):
     return 0
 
 
+def _restore_console_redirects():
+    """Civ IV reloads all Python when a save is loaded after .py files changed
+    (e.g. after deploy.py). That reload skips CvAppInterface.init(), leaving a
+    bare stdout writer that fails on unicode, so every AND2 pyPrint of a city
+    name raises ("Error in cityGrowth event handler ... this constructor takes
+    no arguments"). Reinstall the game's own redirects if they are missing."""
+    try:
+        import sys
+        import CvUtil
+        if not isinstance(sys.stdout, CvUtil.RedirectDebug):
+            sys.stdout = CvUtil.RedirectDebug()
+            _log("restored CvUtil.RedirectDebug on sys.stdout")
+        if not isinstance(sys.stderr, CvUtil.RedirectError):
+            sys.stderr = CvUtil.RedirectError()
+            _log("restored CvUtil.RedirectError on sys.stderr")
+    except:
+        pass
+
+
 def init():
     """Entry point referenced by <init module="Civ4InfoBarExporter"/>."""
+    _restore_console_redirects()
     try:
         if not ENABLED or not LIVE_DATA_DIR:
             _log("exporter disabled: no LIVE_DATA_DIR configured")

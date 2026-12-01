@@ -427,11 +427,180 @@ def test_runtime(module) -> None:
         print("  OK: anarchy / no-state-religion fallbacks degrade cleanly")
 
 
+def test_runway(module) -> None:
+    """runwayTurns = turns until bankruptcy while losing gold, else null."""
+    def economy(gold, rate):
+        class Player(FakePlayer):
+            def getGold(self): return gold
+            def calculateGoldRate(self): return rate
+
+        class GC(FakeGC):
+            def getPlayer(self, index): return Player()
+
+        module.CyGlobalContext = GC
+        return module._collect_economy()["treasury"]
+
+    losing = economy(100, -7)
+    if losing["runwayTurns"] != 14:
+        raise VerifyError("100 gold at -7 gpt should give 14 turns, got %r" % losing)
+    if economy(100, 5)["runwayTurns"] is not None or economy(100, 0)["runwayTurns"] is not None:
+        raise VerifyError("runway must be null when the treasury is not shrinking")
+    if economy(-20, -5)["runwayTurns"] != 0:
+        raise VerifyError("negative treasury should give a runway of 0")
+    module.CyGlobalContext = FakeGC
+    print("  OK: runway = turns until bankruptcy while losing gold, null otherwise")
+
+
+def test_score_ranks(module) -> None:
+    """Score rank among you + met civs, ties share a rank."""
+    scores = {0: 500, 5: 680, 2: 414, 3: 500, 7: 137}
+
+    class Game:
+        def getPlayerScore(self, pid): return scores[pid]
+
+    me = types.SimpleNamespace(getID=lambda: 0)
+    real = module._met_player_ids
+    module._met_player_ids = lambda gc_, game_, player_: [(5, None), (2, None), (3, None), (7, None)]
+    ranks, count = module._score_ranks(None, Game(), me)
+    module._met_player_ids = real
+    expected = {5: 1, 0: 2, 3: 2, 2: 4, 7: 5}
+    if ranks != expected or count != 5:
+        raise VerifyError("score ranks %r (count %r), expected %r of 5" % (ranks, count, expected))
+    print("  OK: score rank among you + met civs (680->1, ties share 2, 137->5)")
+
+
+def test_random_events(module) -> None:
+    """Random-event collector rebuilds Event Log text from occurred-event records."""
+    class Data:
+        def __init__(self, turn, trig_id, city=-1):
+            self.iTurn = turn; self.ePlayer = 0; self.iId = trig_id; self.eTrigger = 7
+            self.iCityId = city; self.iPlotX = -1; self.iPlotY = -1; self.eOtherPlayer = -1
+            self.iUnitId = -1; self.eReligion = -1; self.eBuilding = -1
+            self.iOtherPlayerCityId = -1; self.eCorporation = -1
+
+    class City:
+        def getNameKey(self):
+            return "Kyōto"
+
+    class Trigger:
+        def getNumTexts(self): return 2
+        def getText(self, i): return ["TXT_ERA2", "TXT_ANY"][i]
+        def getTextEra(self, i): return [2, -1][i]
+
+    occurred = {3: Data(10, 1, city=5), 4: Data(10, 1, city=5), 5: Data(4, 2)}
+
+    class Player(FakePlayer):
+        def getEventOccured(self, e): return occurred.get(e)
+        def getCity(self, i): return City()
+        def getCurrentEra(self): return 0
+
+    class GC(FakeGC):
+        def getPlayer(self, index): return Player()
+        def getNumEventInfos(self): return 8
+        def getEventInfo(self, e): return FakeInfo("EVENT_%d" % e, "Event %d" % e)
+        def getEventTriggerInfo(self, t): return Trigger()
+
+    class Game(FakeGame):
+        def getGameTurn(self): return 10
+
+    class Translator:
+        def getText(self, key, args):
+            return "%s:%s" % (key, args[1])
+
+    gc = GC()
+    gc.game = Game()
+    gc.getGame = lambda: gc.game
+    module.CyGlobalContext = lambda: gc
+    module.CyTranslator = Translator
+    events = module._collect_random_events()
+    if len(events) != 1:
+        raise VerifyError("expected 1 recent random event (deduped by trigger), got %r" % events)
+    if events[0]["headline"] != "TXT_ANY:Kyōto" or events[0]["type"] != "randomEvent" or events[0]["turn"] != 12:
+        raise VerifyError("unexpected random event headline %r" % events[0])
+    print("  OK: random events rebuilt from occurred-event records (era text, dedupe, window)")
+
+    # AND2's DLL lacks getNumTexts/getText: fall back to the deploy-time table.
+    class BareTrigger:
+        def getType(self): return "EVENTTRIGGER_MONSOON"
+
+    class EraInfo:
+        def getType(self): return "ERA_ANCIENT"
+
+    GC.getEventTriggerInfo = lambda self, t: BareTrigger()
+    GC.getEraInfo = lambda self, i: EraInfo()
+    table = types.ModuleType("Civ4InfoBarEventTexts")
+    table.TRIGGER_TEXTS = {"EVENTTRIGGER_MONSOON": (("TXT_MODERN", "ERA_MODERN"), ("TXT_MONSOON_1", "NONE"))}
+    sys.modules["Civ4InfoBarEventTexts"] = table
+    events = module._collect_random_events()
+    if not events or events[0]["headline"] != "TXT_MONSOON_1:Kyōto":
+        raise VerifyError("table fallback should pick the era-valid text, got %r" % events)
+    print("  OK: random-event text from deploy-time trigger table (no getNumTexts)")
+
+    # World news: met civs' events, rebuilt with the world-news argument order.
+    class News:
+        def __init__(self, turn, ident, other=-1):
+            self.iTurn = turn; self.ePlayer = 2; self.iId = ident; self.eTrigger = 7
+            self.iCityId = 1; self.eOtherPlayer = other; self.iOtherPlayerCityId = -1
+            self.eReligion = -1; self.eCorporation = -1
+
+    news = {40: News(10, 5), 41: News(10, 6, other=9), 42: News(3, 7)}
+
+    class Persia:
+        def getEventOccured(self, e): return news.get(e)
+        def getCivilizationAdjectiveKey(self): return "Persian"
+        def getCity(self, i): return types.SimpleNamespace(getNameKey=lambda: "Susa")
+        def getTeam(self): return 2
+
+    class Unmet:
+        def getTeam(self): return 9
+
+    class Team:
+        def isHasMet(self, team): return team != 9
+
+    GC.getEventTriggerInfo = lambda self, t: types.SimpleNamespace(getType=lambda: "EVENTTRIGGER_SLAVE_REVOLT")
+    GC.getInfoTypeForString = lambda self, name: {"EVENT_SLAVE_REVOLT_1": 40, "EVENT_SLAVE_REVOLT_2": 41, "EVENT_SLAVE_REVOLT_3": 42}.get(name, -1)
+    GC.getTeam = lambda self, t: Team()
+    real_get_player = GC.getPlayer
+    GC.getPlayer = lambda self, i: Unmet() if i == 9 else real_get_player(self, i)
+    module._met_player_ids = lambda gc_, game_, player_: [(2, Persia())]
+    table.WORLD_NEWS = {"EVENTTRIGGER_SLAVE_REVOLT": ("TXT_NEWS",)}
+    table.TRIGGER_EVENTS = {"EVENTTRIGGER_SLAVE_REVOLT": ("EVENT_SLAVE_REVOLT_1", "EVENT_SLAVE_REVOLT_2", "EVENT_SLAVE_REVOLT_3")}
+
+    class NewsTranslator:
+        def getText(self, key, args):
+            return "%s:%s:%s" % (key, args[0], args[1])
+
+    module.CyTranslator = NewsTranslator
+    world = module._collect_world_news(11)
+    if [w["headline"] for w in world] != ["TXT_NEWS:Persian:Susa"] or world[0]["turn"] != 11:
+        raise VerifyError("world news should keep only the recent, fully-met event (capped turn), got %r" % world)
+    print("  OK: world news for met civs (unmet other civ and stale events filtered)")
+
+    # events.json and gamestate.json must agree on the turn number.
+    tmp = tempfile.mkdtemp()
+    module.LIVE_DATA_DIR = tmp
+    module.ENABLED = True
+    module._flush_events()
+    written = json.load(open(Path(tmp) / "events.json", encoding="utf-8"))
+    expected = module._collect_meta()["turn"]
+    if written["meta"]["turn"] != expected:
+        raise VerifyError("events.json turn %r != snapshot turn %r" % (written["meta"]["turn"], expected))
+    print("  OK: events.json turn matches the snapshot turn (%d)" % expected)
+    module._flush_events(1)
+    written = json.load(open(Path(tmp) / "events.json", encoding="utf-8"))
+    if written["meta"]["turn"] != expected + 1:
+        raise VerifyError("EndPlayerTurn batch should be stamped with the next turn")
+    print("  OK: EndPlayerTurn batch stamped with the turn the player reads it in")
+
+
 def main() -> int:
     print("Verifying %s" % PLUGIN)
     check_python24_syntax(PLUGIN.read_text(encoding="utf-8"), PLUGIN)
     module = load_plugin()
     test_runtime(module)
+    test_runway(module)
+    test_score_ranks(module)
+    test_random_events(module)
     print("Exporter verification PASSED")
     return 0
 

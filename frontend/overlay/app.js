@@ -36,7 +36,6 @@
     socket: null,
     reconnectMs: 1000,
     payload: null,
-    chyronKey: '',
     civicKey: '',
     slideIndex: 0,
     slideOrder: [0,1,2,3,4,5],
@@ -234,74 +233,206 @@
   };
   function stripColorTags(str) {
     return String(str)
+      .replace(/<\/?color[^>]*>/gi, '')
       .replace(/\[\/?COLOR[A-Z_]*\]/g, '')
       .replace(/\[NEWLINE\]/g, ' ')
       .replace(/\[PARAGRAPH\]/g, ' ')
       .replace(/\[ICON_[A-Z_]+\]/g, '');
   }
   function colorFromTag(str) {
-    var m = String(str).match(/\[COLOR_[A-Z_]+\]/);
-    if (!m) return null;
-    var tag = m[0].slice(1, -1);
-    return COLOR_TAG_MAP[tag] || null;
+    var m = String(str).match(/<color=\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (m) return 'rgb(' + m[1] + ',' + m[2] + ',' + m[3] + ')';
+    var m2 = String(str).match(/\[COLOR_[A-Z_]+\]/);
+    if (m2) {
+      var tag = m2[0].slice(1, -1);
+      return COLOR_TAG_MAP[tag] || null;
+    }
+    return null;
   }
+  // Bad news is reddish whatever color the game tagged it with.
+  var CHYRON_BAD_NEWS = /\bdestroy(ed|s)?\b|\bwon['\u2019]?t trade\b|\bwill not trade\b/i;
+  var CHYRON_BAD_COLOR = '#FF5C5C';
+
   function colorForType(type, rawText) {
+    if (CHYRON_BAD_NEWS.test(stripColorTags(rawText))) return CHYRON_BAD_COLOR;
     var c = colorFromTag(rawText);
     if (c) return c;
     if (type && TYPE_COLOR_MAP[type]) return TYPE_COLOR_MAP[type];
     return '#F4E6C8';
   }
 
-  function renderChyron(payload) {
+  var CHYRON_PX_PER_SEC = 50; // spec: 45-55 px/sec
+
+  /*
+   * The chyron is a queue, not a loop: each headline enters from the right,
+   * scrolls across once and is removed after it leaves the left edge. New
+   * headlines are pulled from the current playlist only when there is room,
+   * so when the turn changes, previous-turn headlines already on screen
+   * finish their flow and the playlist switches to the new turn's content.
+   * Only `transform` is animated (one translate3d on the track per frame).
+   */
+  var chyron = { playlist: [], fillers: [], playlistKey: '', next: 0, fillNext: 0, units: [], offset: null, total: 0, lastTs: 0, running: false };
+
+  /** Status lines: the playlist on a quiet turn, otherwise spacers between repeats. */
+  function chyronStatus(payload) {
+    var parts = [];
+    var snap = payload.snapshot || {};
+    var meta = snap.meta || {};
+    var ident = snap.identity || {};
+    var cur = (snap.tech || {}).current || {};
+    if (meta.turn !== undefined && meta.turn !== null) parts.push({ text: 'Turn ' + meta.turn + (meta.yearText ? ' \u00B7 ' + meta.yearText : ''), color: '#9AA7BC' });
+    if (ident.leaderName) parts.push({ text: ident.leaderName + (ident.civName ? ' \u00B7 ' + ident.civName : ''), color: '#F4E6C8' });
+    if (cur.techName || cur.techKey) parts.push({ text: 'Researching ' + (cur.techName || cur.techKey) + (cur.progressPct !== undefined ? ' \u00B7 ' + cur.progressPct + '%' : ''), color: '#4DA6FF' });
+    if ((snap.military || {}).isAtWar) parts.push({ text: 'AT WAR', highlight: true, color: '#E63946' });
+    if (parts.length === 0) {
+      parts.push({ text: 'CIV IV INFO BAR \u00B7 LEFT ANCHOR ONLINE', color: '#9AA7BC' });
+      parts.push({ text: 'Strategic goals update live from /control', color: '#9AA7BC' });
+    }
+    return parts;
+  }
+
+  function chyronPlaylist(payload) {
     var goals = payload.goals || {};
     var manual = Array.isArray(goals.manualChyron) ? goals.manualChyron : [];
     var parts = [];
     if (manual.length > 0) {
       for (var m = 0; m < manual.length; m += 1) if (manual[m]) parts.push({ text: stripColorTags(String(manual[m])), highlight: true, color: '#F4C430' });
-    } else {
-      var chronicle = payload.chronicle || [];
-      for (var i = 0; i < chronicle.length && i < 25; i += 1) {
-        var e = chronicle[i];
-        if (e && e.headline) {
-          var raw = String(e.headline);
-          parts.push({ text: stripColorTags(raw), highlight: Boolean(e.isCurrentTurn), color: colorForType(e.type, raw) });
+      return parts;
+    }
+    // Current turn only. Random events (Event Log stories) lead, newest
+    // first; then the regular entries in the order they happened.
+    var all = payload.chronicle || [];
+    var stories = [];
+    var regular = [];
+    for (var a = 0; a < all.length; a += 1) {
+      if (!all[a] || !all[a].headline || !all[a].isCurrentTurn) continue;
+      if (all[a].type === 'randomEvent') stories.push(all[a]); else regular.push(all[a]);
+    }
+    var chronicle = stories.reverse().concat(regular);
+    var seenText = {};
+    for (var i = 0; i < chronicle.length; i += 1) {
+      var e = chronicle[i];
+      var raw = String(e.headline);
+      var text = stripColorTags(raw).replace(/\s+/g, ' ').trim();
+      var dedupe = text.toLowerCase().replace(/[\s.!]+$/, '');
+      if (!text || seenText[dedupe]) continue;
+      seenText[dedupe] = true;
+      var story = e.type === 'randomEvent';
+      parts.push({ text: text, highlight: false, story: story, color: story ? '#FFE3A3' : colorForType(e.type, raw) });
+    }
+    return parts;
+  }
+
+  function renderChyron(payload) {
+    if (!nodes.chyronTrack) return;
+    var main = chyronPlaylist(payload);
+    var status = chyronStatus(payload);
+    var fillers = status;
+    if (main.length === 0) { main = status; fillers = []; } // quiet turn: status is the content
+    var key = JSON.stringify([main, fillers]);
+    if (key !== chyron.playlistKey) {
+      // New content: queue it from its first item. Whatever is already on
+      // screen keeps scrolling until it has left the strip.
+      chyron.playlist = main;
+      chyron.fillers = fillers;
+      chyron.playlistKey = key;
+      chyron.next = 0;
+      chyron.fillNext = 0;
+    }
+    startChyron();
+  }
+
+  // A headline may come back only after this many other headlines have passed.
+  var CHYRON_MIN_REPEAT_GAP = 3;
+
+  /** Next part not among the last few headlines (no side-by-side repeats). */
+  function pickChyronPart() {
+    var visible = {};
+    var counted = 0;
+    for (var u = chyron.units.length - 1; u >= 0 && counted < CHYRON_MIN_REPEAT_GAP; u -= 1) {
+      if (!chyron.units[u].text) continue;
+      visible[chyron.units[u].text] = true;
+      counted += 1;
+    }
+    var lists = [['playlist', 'next'], ['fillers', 'fillNext']];
+    for (var l = 0; l < lists.length; l += 1) {
+      var list = chyron[lists[l][0]];
+      for (var i = 0; i < list.length; i += 1) {
+        var idx = (chyron[lists[l][1]] + i) % list.length;
+        if (!visible[list[idx].text]) {
+          chyron[lists[l][1]] = (idx + 1) % list.length;
+          return list[idx];
         }
       }
     }
-    if (parts.length === 0) {
-      var snap = payload.snapshot || {};
-      var meta = snap.meta || {};
-      var ident = snap.identity || {};
-      var tech = snap.tech || {};
-      var cur = tech.current || {};
-      if (meta.turn !== undefined && meta.turn !== null) parts.push({ text: 'Turn ' + meta.turn + (meta.yearText ? ' \u00B7 ' + meta.yearText : ''), highlight: false, color: '#9AA7BC' });
-      if (ident.leaderName) parts.push({ text: ident.leaderName + (ident.civName ? ' \u00B7 ' + ident.civName : ''), highlight: false, color: '#F4E6C8' });
-      if (cur.techName || cur.techKey) parts.push({ text: 'Researching ' + (cur.techName || cur.techKey) + (cur.progressPct !== undefined ? ' \u00B7 ' + cur.progressPct + '%' : ''), highlight: false, color: '#4DA6FF' });
-      var mil = snap.military || {};
-      if (mil.isAtWar) parts.push({ text: 'AT WAR', highlight: true, color: '#E63946' });
+    return null; // too few distinct lines: leave a gap rather than repeat
+  }
+
+  function pushChyronUnit(el, text) {
+    nodes.chyronTrack.appendChild(el);
+    var width = el.offsetWidth;
+    chyron.units.push({ el: el, width: width, text: text });
+    chyron.total += width;
+  }
+
+  function appendChyronUnit(part, viewport) {
+    // After a gap the tail is already inside the strip: pad so the new
+    // headline still enters from the right edge instead of popping in.
+    var gap = viewport - (chyron.offset + chyron.total);
+    if (gap > 1) {
+      var spacer = document.createElement('span');
+      spacer.className = 'chyron-unit';
+      spacer.style.width = Math.ceil(gap) + 'px';
+      pushChyronUnit(spacer, null);
     }
-    if (parts.length === 0) {
-      parts.push({ text: 'CIV IV INFO BAR \u00B7 LEFT ANCHOR ONLINE', highlight: false, color: '#9AA7BC' });
-      parts.push({ text: 'Strategic goals update live from /control', highlight: false, color: '#9AA7BC' });
+    var unit = document.createElement('span');
+    unit.className = 'chyron-unit';
+    var span = document.createElement('span');
+    span.className = 'chyron-item' + (part.highlight ? ' highlight' : '') + (part.story ? ' story' : '');
+    span.style.color = part.color || '#F4E6C8';
+    span.textContent = part.text;
+    unit.appendChild(span);
+    // Separator is its own element with symmetric margins so it sits
+    // dead-center between two headlines.
+    var sep = document.createElement('span');
+    sep.className = 'chyron-sep';
+    sep.textContent = '\u25C6';
+    unit.appendChild(sep);
+    pushChyronUnit(unit, part.text);
+  }
+
+  function chyronFrame(ts) {
+    var strip = nodes.chyronTrack.parentNode;
+    var viewport = (strip && strip.clientWidth) || 1720;
+    if (chyron.offset === null) chyron.offset = viewport; // enter from the right
+    var dt = chyron.lastTs ? Math.min(0.1, (ts - chyron.lastTs) / 1000) : 0;
+    chyron.lastTs = ts;
+    chyron.offset -= CHYRON_PX_PER_SEC * dt;
+    // Drop units that have fully left the left edge (they completed their flow).
+    while (chyron.units.length && chyron.offset + chyron.units[0].width <= 0) {
+      var gone = chyron.units.shift();
+      chyron.offset += gone.width;
+      chyron.total -= gone.width;
+      if (gone.el.parentNode) gone.el.parentNode.removeChild(gone.el);
     }
-    var key = JSON.stringify(parts);
-    if (key === state.chyronKey || !nodes.chyronTrack) return;
-    state.chyronKey = key;
+    if (!chyron.units.length) { chyron.offset = Math.max(chyron.offset, 0); }
+    // Pull the next headline once the tail is about to enter the strip.
+    var guard = 0;
+    while (chyron.offset + chyron.total < viewport + 40 && guard < 50) {
+      var part = pickChyronPart();
+      if (!part) break;
+      appendChyronUnit(part, viewport);
+      guard += 1;
+    }
+    nodes.chyronTrack.style.transform = 'translate3d(' + chyron.offset.toFixed(2) + 'px,0,0)';
+    window.requestAnimationFrame(chyronFrame);
+  }
+
+  function startChyron() {
+    if (chyron.running) return;
+    chyron.running = true;
     while (nodes.chyronTrack.firstChild) nodes.chyronTrack.removeChild(nodes.chyronTrack.firstChild);
-    var COPIES = 6;
-    for (var copy = 0; copy < COPIES; copy += 1) {
-      for (var p = 0; p < parts.length; p += 1) {
-        var span = document.createElement('span');
-        span.className = 'chyron-item' + (parts[p].highlight ? ' highlight' : '');
-        span.style.color = parts[p].color || '#F4E6C8';
-        span.textContent = parts[p].text + '   \u25C6   ';
-        nodes.chyronTrack.appendChild(span);
-      }
-    }
-    var oneSet = nodes.chyronTrack.scrollWidth / COPIES;
-    if (oneSet > 0) nodes.chyronTrack.style.animationDuration = Math.max(18, oneSet / 25).toFixed(2) + 's';
-    // Keep the running animation phase so new text flows in from the
-    // right edge instead of popping in mid-track.
+    window.requestAnimationFrame(chyronFrame);
   }
 
   /* ---------------- Economy slide ---------------- */
@@ -322,7 +453,15 @@
     var t = economy.treasury || {};
     setText(byId('tr-gold'), t.currentGold);
     setText(byId('tr-gpt'), t.netGpt);
-    setText(byId('tr-runway'), t.runwayTurns === null || t.runwayTurns === undefined ? '\u2014' : t.runwayTurns + ' turns');
+    // Runway: turns until bankruptcy while losing gold (null = not shrinking).
+    var runwayNode = byId('tr-runway');
+    if (typeof t.runwayTurns === 'number') {
+      setText(runwayNode, t.runwayTurns + (t.runwayTurns === 1 ? ' turn' : ' turns'));
+      if (runwayNode) runwayNode.style.color = t.runwayTurns < 10 ? 'var(--alert)' : 'var(--treasury)';
+    } else {
+      setText(runwayNode, typeof t.netGpt === 'number' ? '\u221E' : '\u2014');
+      if (runwayNode) runwayNode.style.color = '';
+    }
     var y = economy.yields || {};
     setText(byId('yd-beakers'), y.beakers);
     setText(byId('yd-culture'), y.culture);
@@ -402,9 +541,11 @@
       body.appendChild(badges);
       var meta = document.createElement('div'); meta.className = 'rival-meta';
       var score = document.createElement('span'); score.textContent = 'Score ' + (r.score === null || r.score === undefined ? '\u2014' : r.score);
-      var rank = document.createElement('span'); rank.textContent = r.scoreRank ? ' (#' + r.scoreRank + ')' : '';
+      // Rank by score among you + the civs you've met (the in-game scoreboard set).
+      var rankedOf = (snapshot.diplomacy && snapshot.diplomacy.rankedCount) || 0;
+      var rank = document.createElement('span'); rank.textContent = r.scoreRank ? ' (#' + r.scoreRank + (rankedOf ? ' of ' + rankedOf : '') + ')' : '';
       var att = document.createElement('span'); att.className = 'rival-attitude ' + (r.attitude || ''); att.textContent = r.attitude || '\u2014';
-      meta.appendChild(score); meta.appendChild(rank); meta.appendChild(att);
+      score.appendChild(rank); meta.appendChild(score); meta.appendChild(att);
       body.appendChild(meta);
       card.appendChild(body);
       grid.appendChild(card);

@@ -14,6 +14,8 @@ class PollingWatcher extends EventEmitter {
     this.file = options.file;
     this.intervalMs = options.intervalMs;
     this.debounceMs = options.debounceMs;
+    this.validate = options.validate || isValidSnapshot;
+    this.invalidMessage = options.invalidMessage || 'incomplete snapshot (missing meta/identity)';
     this.pending = null;
     this.lastKey = '';
     this.snapshot = null;
@@ -91,8 +93,8 @@ class PollingWatcher extends EventEmitter {
       this.pending.dueAt = now + this.intervalMs;
       return;
     }
-    if (!isValidSnapshot(parsed)) {
-      this.lastError = 'incomplete snapshot (missing meta/identity)';
+    if (!this.validate(parsed)) {
+      this.lastError = this.invalidMessage;
       this.status = 'read-retry';
       this.pending.dueAt = now + this.intervalMs;
       return;

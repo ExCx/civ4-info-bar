@@ -7,8 +7,8 @@ exercise the Turn 0 (pre-settlement), Anarchy and Late-Game (war, renaissance)
 variants. All use an accented leader name for UTF-8 coverage.
 
 `goals.json` is a sample strategic goal with pinning/pause overrides and two
-manual chyron headlines. `events.json` is a forward-looking Phase 4 sample that
-the companion server tolerates but does not yet merge.
+manual chyron headlines. `events.json` is a sample chronicle + combat-delta batch; the companion
+server ingests it through its own events watcher.
 
 ## Verify the pipeline without Civ IV
 

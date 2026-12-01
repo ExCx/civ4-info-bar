@@ -4,7 +4,7 @@ Broadcast-quality 1720×210 browser overlay for Twitch streams of
 **Civilization IV: Rise of Mankind — A New Dawn (AND2)**, driven 100% by an
 in-game Python plugin plus a manual operator dashboard.
 
-Implementation status: **Phase 3 complete** — all six rotating slides live (economy, diplomacy, demographics, cities, GP & wonders, military). See `AGENTS.md` for the full roadmap.
+Implementation status: **Phases 1–5 complete** — exporter, companion server, six rotating slides, top chyron, history/war room and stream hardening. Ongoing work is fixes and polish; see `AGENTS.md`.
 
 | Folder | Contents |
 | --- | --- |
@@ -48,5 +48,7 @@ Generated art is gitignored; rebuild it whenever the mod's art changes.
 4. Add `http://localhost:3400/overlay` as an OBS Browser Source (1720×210).
 5. Keep `http://localhost:3400/control` open to set strategic goals, pin slides
    and push chyron headlines.
+   To use it from another device on your network, see "LAN access" in `AGENTS.md`;
+   `./start.sh` then prints the LAN URL.
 
 Paths are never hardcoded: the exporter, pipeline and server all read `.env`.

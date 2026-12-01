@@ -21,9 +21,9 @@ for key in AND2_MOD_DIR CIV4_INSTALL_ROOT LIVE_DATA_DIR SERVER_PORT; do
 done
 if [ "$missing" -ne 0 ]; then exit 1; fi
 
-PORT="$(grep -E '^SERVER_PORT=' .env | head -1 | cut -d= -f2 | tr -d '\"')"
+PORT="$(grep -E '^SERVER_PORT=' .env | head -1 | cut -d= -f2 | tr -d '"\r')"
 PORT="${PORT:-3400}"
-HOST="$(grep -E '^SERVER_HOST=' .env | head -1 | cut -d= -f2 | tr -d '\"')"
+HOST="$(grep -E '^SERVER_HOST=' .env | head -1 | cut -d= -f2 | tr -d '"\r')"
 HOST="${HOST:-0.0.0.0}"
 
 echo "Validating .env ... OK"
@@ -44,6 +44,13 @@ echo "  Overlay (OBS Browser Source, 1720x210): http://localhost:${PORT}/overlay
 echo "  Control panel:                          http://localhost:${PORT}/control"
 echo "  Health:                                 http://localhost:${PORT}/health"
 echo "  WebSocket:                              ws://localhost:${PORT}/ws"
+# LAN address (reachable from other devices when WSL uses mirrored networking).
+LAN_IP="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^(192\.168|10)\.' | grep -v '^10\.255\.' | head -1)"
+if [ -n "$LAN_IP" ]; then
+  echo "  Control from another device (LAN):      http://${LAN_IP}:${PORT}/control"
+else
+  echo "  LAN access: not available (WSL is not in mirrored networking mode)"
+fi
 echo "=================================================="
 echo "Press Ctrl+C to stop."
 

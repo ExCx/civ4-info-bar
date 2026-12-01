@@ -9,7 +9,7 @@ const { createHub } = require('./websocket');
 const { buildPayload, stablePayloadKey } = require('./payload');
 const { readGoals, normalizeGoals, writeGoals } = require('./goals');
 const { AssetIndex } = require('./assets');
-const { applySnapshot, readEvents, defaultHistory } = require('./history');
+const { applySnapshot, applyEvents, isValidEvents, defaultHistory } = require('./history');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -112,10 +112,10 @@ function main() {
       if (!parsed || typeof parsed !== 'object') return;
       if (parsed.campaignId) state.campaignId = parsed.campaignId;
       if (typeof parsed.lastTurn === 'number') state.lastTurn = parsed.lastTurn;
-      if (typeof parsed.lastProcessedTurn === 'number') state.lastProcessedTurn = parsed.lastProcessedTurn;
       if (parsed.history && typeof parsed.history === 'object') state.history = parsed.history;
       if (Array.isArray(parsed.chronicle)) state.chronicle = parsed.chronicle;
       if (parsed.warLedgerEnemy && typeof parsed.warLedgerEnemy === 'object') state.warLedgerEnemy = parsed.warLedgerEnemy;
+      if (typeof parsed.lastEventsMtimeMs === 'number') state.lastEventsMtimeMs = parsed.lastEventsMtimeMs;
       if (!state.history || !state.history.sparklines) state.history = defaultHistory();
     } catch (error) {
       // No persisted state yet; start fresh.
@@ -127,11 +127,11 @@ function main() {
       fs.writeFileSync(HISTORY_STATE_FILE, JSON.stringify({
         campaignId: state.campaignId,
         lastTurn: state.lastTurn,
-        lastProcessedTurn: state.lastProcessedTurn,
         history: state.history,
         chronicle: state.chronicle,
         warLedgerEnemy: state.warLedgerEnemy,
-      }) + '\\n');
+        lastEventsMtimeMs: state.lastEventsMtimeMs,
+      }) + '\n');
     } catch (error) {
       // Best-effort; never block.
     }
@@ -144,7 +144,8 @@ function main() {
     assetFallbacks: {},
     campaignId: null,
     lastTurn: null,
-    lastProcessedTurn: null,
+    lastEventsMtimeMs: null,
+    pendingEvents: null,
     warLedgerEnemy: {},
     history: defaultHistory(),
     chronicle: [],
@@ -401,9 +402,13 @@ function main() {
     state.goals = readGoals(config.goalsFile);
     state.watcherState = watcher.status;
     state.lastWriteAt = meta.mtimeMs ? new Date(meta.mtimeMs).toISOString() : null;
-    // Read the matching events.json (flushed once per turn by the exporter).
-    const events = readEvents(path.join(config.dataDir, 'events.json'));
-    const res = applySnapshot(state, snapshot, events, config.dataDir);
+    const res = applySnapshot(state, snapshot, null, config.dataDir);
+    // events.json written just before a campaign switch was detected.
+    if (state.pendingEvents) {
+      const pending = state.pendingEvents;
+      state.pendingEvents = null;
+      ingestEvents(pending.events, pending.mtimeMs);
+    }
     savePersistedHistory(state);
     refreshAssets();
     const key = stablePayloadKey(state);
@@ -421,7 +426,38 @@ function main() {
     );
   });
 
+  // events.json is flushed by the exporter on both BeginActivePlayerTurn and
+  // EndPlayerTurn, each time with a fresh buffer. Watch it on its own so every
+  // flush is applied exactly once (deduped by mtime, persisted across restarts).
+  const eventsWatcher = new PollingWatcher({
+    file: path.join(config.dataDir, 'events.json'),
+    intervalMs: config.pollMs,
+    debounceMs: config.debounceMs,
+    validate: isValidEvents,
+    invalidMessage: 'incomplete events.json',
+  });
+
+  function ingestEvents(events, mtimeMs) {
+    if (mtimeMs && mtimeMs === state.lastEventsMtimeMs) return false;
+    const res = applyEvents(state, events);
+    if (!res.applied) {
+      if (res.reason === 'campaign mismatch') state.pendingEvents = { events, mtimeMs };
+      return false;
+    }
+    state.lastEventsMtimeMs = mtimeMs || null;
+    return true;
+  }
+
+  eventsWatcher.on('snapshot', (events, meta) => {
+    if (!ingestEvents(events, meta.mtimeMs)) return;
+    savePersistedHistory(state);
+    const key = stablePayloadKey(state);
+    if (key === state.currentKey) return;
+    if (state.snapshot) broadcast('events');
+  });
+
   watcher.start();
+  eventsWatcher.start();
 
   server.listen(config.port, config.host, () => {
     console.log('Civ IV Info Bar companion server (Phase 2)');
@@ -444,6 +480,7 @@ function main() {
     shuttingDown = true;
     console.log('Shutting down...');
     watcher.stop();
+    eventsWatcher.stop();
     hub.closeAll();
     server.close(() => process.exit(0));
   }
